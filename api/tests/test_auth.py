@@ -1,12 +1,14 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
+import jwt
 from fastapi.testclient import TestClient
 
 from services.auth_service.apps.errors import EmailAlreadyRegistered
 from services.auth_service.bootstrap import create_app
 from services.auth_service.domains.user import User
 from services.auth_service.interfaces.http.dependencies import get_user_repository
+from services.auth_service.security import ALGORITHM, SECRET_KEY
 
 
 class FakeUserRepository:
@@ -22,6 +24,10 @@ class FakeUserRepository:
         return next(
             (user for user in self.users.values() if user.id == user_id), None
         )
+
+    async def get_by_ids(self, user_ids: list[UUID]) -> list[User]:
+        by_id = {user.id: user for user in self.users.values()}
+        return [by_id[user_id] for user_id in user_ids if user_id in by_id]
 
     async def add(self, email: str, password_hash: str) -> User:
         if email in self.users:
@@ -136,3 +142,84 @@ def test_me_rejects_invalid_token() -> None:
     )
 
     assert response.status_code == 401
+
+
+def auth_headers(client: TestClient) -> dict[str, str]:
+    token = register(client).json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_malformed_sub_is_rejected() -> None:
+    client, _ = create_client()
+    token = jwt.encode(
+        {"sub": "not-a-uuid", "exp": datetime.now(UTC) + timedelta(minutes=5)},
+        SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
+    response = client.get(
+        "/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert response.status_code == 401
+
+
+def test_missing_sub_is_rejected() -> None:
+    client, _ = create_client()
+    token = jwt.encode(
+        {"exp": datetime.now(UTC) + timedelta(minutes=5)},
+        SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
+    response = client.get(
+        "/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert response.status_code == 401
+
+
+def test_lookup_user_by_id() -> None:
+    client, _ = create_client()
+    headers = auth_headers(client)
+    user_id = client.get("/api/v1/auth/me", headers=headers).json()["id"]
+
+    response = client.get(f"/api/v1/auth/users/{user_id}", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"id": user_id, "email": "ada@example.com"}
+
+
+def test_lookup_user_by_email_is_case_insensitive() -> None:
+    client, _ = create_client()
+    headers = auth_headers(client)
+
+    response = client.get(
+        "/api/v1/auth/users/lookup",
+        params={"email": "ADA@Example.com"},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "ada@example.com"
+
+
+def test_batch_lookup_preserves_request_order_and_omits_unknown() -> None:
+    client, _ = create_client()
+    first = auth_headers(client)
+    second_token = register(client, email="grace@example.com").json()["access_token"]
+    second = {"Authorization": f"Bearer {second_token}"}
+    first_id = client.get("/api/v1/auth/me", headers=first).json()["id"]
+    second_id = client.get("/api/v1/auth/me", headers=second).json()["id"]
+
+    response = client.get(
+        "/api/v1/auth/users",
+        params=[("ids", second_id), ("ids", first_id), ("ids", str(uuid4()))],
+        headers=first,
+    )
+
+    assert response.status_code == 200
+    assert [user["id"] for user in response.json()] == [second_id, first_id]
+
+
+def test_user_lookups_require_a_token() -> None:
+    client, _ = create_client()
+
+    assert client.get(f"/api/v1/auth/users/{uuid4()}").status_code == 401
+    assert client.get("/api/v1/auth/users/lookup", params={"email": "a@b.co"}).status_code == 401

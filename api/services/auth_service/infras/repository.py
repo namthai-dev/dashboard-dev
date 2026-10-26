@@ -34,6 +34,12 @@ class SqlAlchemyUserRepository:
         model = await self._session.get(UserModel, user_id)
         return _to_domain(model) if model is not None else None
 
+    async def get_by_ids(self, user_ids: list[UUID]) -> list[User]:
+        models = await self._session.scalars(
+            select(UserModel).where(UserModel.id.in_(user_ids))
+        )
+        return [_to_domain(model) for model in models]
+
     async def add(self, email: str, password_hash: str) -> User:
         model = UserModel(email=email, password_hash=password_hash)
         self._session.add(model)
