@@ -60,41 +60,41 @@ make status
 
 The API hosts every service on port 8000:
 
-Every endpoint except `/health` lives under `/api/v1` and requires
-`Authorization: Bearer <jwt>`.
+All endpoints live under `/api/v1` except `/health`. Registration, login, and the
+greeting endpoint are public; every other endpoint requires `Authorization: Bearer <jwt>`.
 
-| Method | Path                                       | Service  | Description                              |
-| ------ | ------------------------------------------ | -------- | ---------------------------------------- |
-| GET    | `/health`                                  | all      | Liveness probe                           |
-| GET    | `/api/v1/hello`                            | project  | Greeting for the home page               |
-| POST   | `/api/v1/auth/register`                    | auth     | Create an account and return a token     |
-| POST   | `/api/v1/auth/login`                       | auth     | Exchange credentials for a token         |
-| GET    | `/api/v1/auth/me`                          | auth     | Return the signed-in user                |
-| GET    | `/api/v1/auth/users/lookup`                | auth     | Return the user with the exact email     |
-| GET    | `/api/v1/auth/users`                       | auth     | Return the requested users by id         |
-| GET    | `/api/v1/auth/users/{user_id}`             | auth     | Return the user with the id              |
-| POST   | `/api/v1/projects`                         | project  | Create a project                         |
-| GET    | `/api/v1/projects`                         | project  | List projects newest-first               |
-| GET    | `/api/v1/projects/{project_id}`            | project  | Return a project                         |
-| POST   | `/api/v1/projects/{project_id}/modules`    | rtl      | Register a module                        |
-| GET    | `/api/v1/projects/{project_id}/modules`    | rtl      | List a project's modules                 |
-| GET    | `/api/v1/modules/{module_id}`              | rtl      | Return a module                          |
-| PATCH  | `/api/v1/modules/{module_id}`              | rtl      | Update a module                          |
-| POST   | `/api/v1/modules/{module_id}/revisions`    | rtl      | Record a revision                        |
-| GET    | `/api/v1/modules/{module_id}/revisions`    | rtl      | List a module's revisions                |
-| GET    | `/api/v1/revisions`                        | rtl      | Return revisions by id                   |
-| GET    | `/api/v1/revisions/{revision_id}`          | rtl      | Return a revision                        |
-| POST   | `/api/v1/revisions/{revision_id}/seal`     | rtl      | Seal a revision                          |
-| POST   | `/api/v1/revisions/{revision_id}/artifacts` | rtl      | Upload an artifact                       |
-| GET    | `/api/v1/revisions/{revision_id}/artifacts` | rtl      | List a revision's artifacts              |
-| GET    | `/api/v1/artifacts/{artifact_id}/download` | rtl      | Download an artifact                     |
-| POST   | `/api/v1/handoffs`                         | workflow | Create a draft handoff                   |
-| GET    | `/api/v1/handoffs`                         | workflow | List handoffs (inbox, sent, or all)      |
-| GET    | `/api/v1/handoffs/{handoff_id}`            | workflow | Return a handoff and its events          |
-| POST   | `/api/v1/handoffs/{handoff_id}/submit`     | workflow | Submit a draft handoff                   |
-| POST   | `/api/v1/handoffs/{handoff_id}/accept`     | workflow | Accept a submitted handoff               |
-| POST   | `/api/v1/handoffs/{handoff_id}/reject`     | workflow | Reject a submitted handoff               |
-| POST   | `/api/v1/handoffs/{handoff_id}/cancel`     | workflow | Cancel a draft or submitted handoff      |
+| Method | Path                                        | Service  | Auth   | Description                          |
+| ------ | ------------------------------------------- | -------- | ------ | ------------------------------------ |
+| GET    | `/health`                                   | all      | public | Liveness probe                       |
+| GET    | `/api/v1/hello`                             | project  | public | Greeting for the home page           |
+| POST   | `/api/v1/auth/register`                     | auth     | public | Create an account and return a token |
+| POST   | `/api/v1/auth/login`                        | auth     | public | Exchange credentials for a token     |
+| GET    | `/api/v1/auth/me`                           | auth     | JWT    | Return the signed-in user            |
+| GET    | `/api/v1/auth/users/lookup`                 | auth     | JWT    | Return the user with the exact email |
+| GET    | `/api/v1/auth/users`                        | auth     | JWT    | Return the requested users by id     |
+| GET    | `/api/v1/auth/users/{user_id}`              | auth     | JWT    | Return the user with the id          |
+| POST   | `/api/v1/projects`                          | project  | JWT    | Create a project                     |
+| GET    | `/api/v1/projects`                          | project  | JWT    | List projects newest-first           |
+| GET    | `/api/v1/projects/{project_id}`             | project  | JWT    | Return a project                     |
+| POST   | `/api/v1/projects/{project_id}/modules`     | rtl      | JWT    | Register a module                    |
+| GET    | `/api/v1/projects/{project_id}/modules`     | rtl      | JWT    | List a project's modules             |
+| GET    | `/api/v1/modules/{module_id}`               | rtl      | JWT    | Return a module                      |
+| PATCH  | `/api/v1/modules/{module_id}`               | rtl      | JWT    | Update a module                      |
+| POST   | `/api/v1/modules/{module_id}/revisions`     | rtl      | JWT    | Record a revision                    |
+| GET    | `/api/v1/modules/{module_id}/revisions`     | rtl      | JWT    | List a module's revisions            |
+| GET    | `/api/v1/revisions`                         | rtl      | JWT    | Return revisions by id               |
+| GET    | `/api/v1/revisions/{revision_id}`           | rtl      | JWT    | Return a revision                    |
+| POST   | `/api/v1/revisions/{revision_id}/seal`      | rtl      | JWT    | Seal a revision                      |
+| POST   | `/api/v1/revisions/{revision_id}/artifacts` | rtl      | JWT    | Upload an artifact                   |
+| GET    | `/api/v1/revisions/{revision_id}/artifacts` | rtl      | JWT    | List a revision's artifacts          |
+| GET    | `/api/v1/artifacts/{artifact_id}/download`  | rtl      | JWT    | Download an artifact                 |
+| POST   | `/api/v1/handoffs`                          | workflow | JWT    | Create a draft handoff               |
+| GET    | `/api/v1/handoffs`                          | workflow | JWT    | List handoffs (inbox, sent, or all)  |
+| GET    | `/api/v1/handoffs/{handoff_id}`             | workflow | JWT    | Return a handoff and its events      |
+| POST   | `/api/v1/handoffs/{handoff_id}/submit`      | workflow | JWT    | Submit a draft handoff               |
+| POST   | `/api/v1/handoffs/{handoff_id}/accept`      | workflow | JWT    | Accept a submitted handoff           |
+| POST   | `/api/v1/handoffs/{handoff_id}/reject`      | workflow | JWT    | Reject a submitted handoff           |
+| POST   | `/api/v1/handoffs/{handoff_id}/cancel`      | workflow | JWT    | Cancel a draft or submitted handoff  |
 
 ## Project structure
 
