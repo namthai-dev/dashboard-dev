@@ -7,10 +7,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from services.project_service.apps.errors import ProjectNameAlreadyExists
 from services.project_service.infras.repository import SqlAlchemyProjectRepository
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("RUN_INTEGRATION") != "1",
-    reason="requires PostgreSQL; set RUN_INTEGRATION=1",
-)
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        os.environ.get("RUN_INTEGRATION") != "1",
+        reason="requires PostgreSQL; set RUN_INTEGRATION=1",
+    ),
+]
 
 
 @pytest.fixture

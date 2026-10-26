@@ -25,7 +25,8 @@ def include_name(name, type_, parent_names):
         return name in (None, "project", "public")
     if type_ == "table":
         return parent_names.get("schema_name") == "project"
-    return False
+    # Descendants are only reflected for tables that passed the table filter.
+    return True
 
 
 def run_migrations_offline() -> None:
