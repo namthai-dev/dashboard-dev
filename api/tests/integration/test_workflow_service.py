@@ -144,11 +144,10 @@ async def test_only_one_active_submission_per_revision_and_receiver() -> None:
 
         second, second_event = make_handoff(revision_id, submitter_id, receiver_id)
         await repository.create(second, second_event)
-        with pytest.raises(IntegrityError):
-            await repository.apply_transition(
-                second.id, HandoffStatus.DRAFT, SUBMIT_RESULT, submitter_id, now
-            )
-        await session.rollback()
+        lost = await repository.apply_transition(
+            second.id, HandoffStatus.DRAFT, SUBMIT_RESULT, submitter_id, now
+        )
+        assert lost is None
 
         rejected_revision_id = uuid4()
         rejected_submitter_id = uuid4()

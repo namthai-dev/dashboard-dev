@@ -2,6 +2,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.workflow_service.domains.handoff import (
@@ -157,7 +158,12 @@ class SqlAlchemyHandoffRepository:
             )
             .returning(HandoffModel.version)
         )
-        version = await self._session.scalar(statement)
+        try:
+            version = await self._session.scalar(statement)
+        except IntegrityError:
+            # The partial unique index guards against a second active submission.
+            await self._session.rollback()
+            return None
         if version is None:
             await self._session.rollback()
             return None
