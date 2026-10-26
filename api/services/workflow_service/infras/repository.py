@@ -1,0 +1,181 @@
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from services.workflow_service.domains.handoff import (
+    Handoff,
+    HandoffEvent,
+    HandoffEventType,
+    HandoffStatus,
+    TransitionResult,
+)
+from services.workflow_service.infras.models import HandoffEventModel, HandoffModel
+
+
+def _to_domain(model: HandoffModel) -> Handoff:
+    return Handoff(
+        id=model.id,
+        revision_id=model.revision_id,
+        submitter_user_id=model.submitter_user_id,
+        receiver_user_id=model.receiver_user_id,
+        status=HandoffStatus(model.status),
+        note=model.note,
+        version=model.version,
+        created_at=model.created_at,
+        updated_at=model.updated_at,
+        submitted_at=model.submitted_at,
+        decided_at=model.decided_at,
+    )
+
+
+def _event_to_domain(model: HandoffEventModel) -> HandoffEvent:
+    return HandoffEvent(
+        id=model.id,
+        handoff_id=model.handoff_id,
+        sequence=model.sequence,
+        event_type=HandoffEventType(model.event_type),
+        from_status=(
+            HandoffStatus(model.from_status) if model.from_status is not None else None
+        ),
+        to_status=HandoffStatus(model.to_status),
+        actor_user_id=model.actor_user_id,
+        comment=model.comment,
+        created_at=model.created_at,
+    )
+
+
+class SqlAlchemyHandoffRepository:
+    """PostgreSQL-backed implementation of the handoff repository port."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def create(self, handoff: Handoff, event: HandoffEvent) -> None:
+        self._session.add(
+            HandoffModel(
+                id=handoff.id,
+                revision_id=handoff.revision_id,
+                submitter_user_id=handoff.submitter_user_id,
+                receiver_user_id=handoff.receiver_user_id,
+                status=handoff.status.value,
+                note=handoff.note,
+                version=handoff.version,
+                created_at=handoff.created_at,
+                updated_at=handoff.updated_at,
+                submitted_at=handoff.submitted_at,
+                decided_at=handoff.decided_at,
+            )
+        )
+        await self._session.flush()
+        self._session.add(
+            HandoffEventModel(
+                id=event.id,
+                handoff_id=event.handoff_id,
+                sequence=event.sequence,
+                event_type=event.event_type.value,
+                from_status=(
+                    event.from_status.value if event.from_status is not None else None
+                ),
+                to_status=event.to_status.value,
+                actor_user_id=event.actor_user_id,
+                comment=event.comment,
+                created_at=event.created_at,
+            )
+        )
+        await self._session.commit()
+
+    async def get(self, handoff_id: UUID) -> Handoff | None:
+        model = await self._session.get(HandoffModel, handoff_id)
+        return _to_domain(model) if model is not None else None
+
+    async def events(self, handoff_id: UUID) -> list[HandoffEvent]:
+        models = await self._session.scalars(
+            select(HandoffEventModel)
+            .where(HandoffEventModel.handoff_id == handoff_id)
+            .order_by(HandoffEventModel.sequence.asc())
+        )
+        return [_event_to_domain(model) for model in models]
+
+    async def list_for(
+        self,
+        user_id: UUID,
+        box: str,
+        status: HandoffStatus | None,
+        revision_id: UUID | None,
+    ) -> list[Handoff]:
+        statement = select(HandoffModel)
+        if box == "inbox":
+            statement = statement.where(
+                HandoffModel.receiver_user_id == user_id,
+                HandoffModel.status != HandoffStatus.DRAFT.value,
+            )
+        elif box == "sent":
+            statement = statement.where(HandoffModel.submitter_user_id == user_id)
+        else:
+            statement = statement.where(
+                or_(
+                    HandoffModel.submitter_user_id == user_id,
+                    HandoffModel.receiver_user_id == user_id,
+                )
+            )
+        if status is not None:
+            statement = statement.where(HandoffModel.status == status.value)
+        if revision_id is not None:
+            statement = statement.where(HandoffModel.revision_id == revision_id)
+
+        models = await self._session.scalars(
+            statement.order_by(
+                HandoffModel.created_at.desc(), HandoffModel.id.desc()
+            )
+        )
+        return [_to_domain(model) for model in models]
+
+    async def apply_transition(
+        self,
+        handoff_id: UUID,
+        expected_status: HandoffStatus,
+        result: TransitionResult,
+        actor_id: UUID,
+        now: datetime,
+    ) -> Handoff | None:
+        statement = (
+            update(HandoffModel)
+            .where(
+                HandoffModel.id == handoff_id,
+                HandoffModel.status == expected_status.value,
+            )
+            .values(
+                status=result.to_status.value,
+                version=HandoffModel.version + 1,
+                updated_at=now,
+                submitted_at=(
+                    now if result.submitted else HandoffModel.submitted_at
+                ),
+                decided_at=(now if result.decided else HandoffModel.decided_at),
+            )
+            .returning(HandoffModel.version)
+        )
+        version = await self._session.scalar(statement)
+        if version is None:
+            await self._session.rollback()
+            return None
+
+        self._session.add(
+            HandoffEventModel(
+                handoff_id=handoff_id,
+                sequence=version,
+                event_type=result.event_type.value,
+                from_status=result.from_status.value,
+                to_status=result.to_status.value,
+                actor_user_id=actor_id,
+                comment=result.comment,
+                created_at=now,
+            )
+        )
+        await self._session.commit()
+        model = await self._session.get(
+            HandoffModel, handoff_id, populate_existing=True
+        )
+        return _to_domain(model)
