@@ -1,0 +1,15 @@
+import os
+
+DATABASE_URL = os.environ.get(
+    "DATABASE_URL", "postgresql+asyncpg://asic:asic@localhost:5432/asic"
+)
+AUTH_SECRET_KEY = os.environ.get(
+    "AUTH_SECRET_KEY", "dev-only-change-me-please-use-a-secure-key"
+)
+AUTH_ALGORITHM = "HS256"
+MINIO_ENDPOINT = os.environ.get("MINIO_ENDPOINT", "localhost:9000")
+MINIO_ACCESS_KEY = os.environ.get("MINIO_ACCESS_KEY", "asic")
+MINIO_SECRET_KEY = os.environ.get("MINIO_SECRET_KEY", "asic-secret")
+MINIO_BUCKET = os.environ.get("MINIO_BUCKET", "asic-artifacts")
+MINIO_SECURE = os.environ.get("MINIO_SECURE", "false").lower() == "true"
+MAX_ARTIFACT_BYTES = int(os.environ.get("MAX_ARTIFACT_BYTES", "104857600"))
