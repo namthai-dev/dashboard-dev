@@ -1,0 +1,458 @@
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import jwt
+import pytest
+from fastapi.testclient import TestClient
+
+from services.auth_service.security import create_access_token
+from services.workflow_service.bootstrap import create_app
+from services.workflow_service.domains.handoff import (
+    Handoff,
+    HandoffEvent,
+    HandoffStatus,
+    TransitionResult,
+)
+from services.workflow_service.interfaces.http.dependencies import (
+    get_handoff_repository,
+)
+from services.workflow_service.settings import AUTH_ALGORITHM, AUTH_SECRET_KEY
+
+SUBMITTER_ID = UUID("00000000-0000-0000-0000-000000000003")
+RECEIVER_ID = UUID("00000000-0000-0000-0000-000000000004")
+
+
+class FakeHandoffRepository:
+    """In-memory handoff repository implementing the HandoffRepository protocol."""
+
+    def __init__(self) -> None:
+        self.handoffs: dict[UUID, Handoff] = {}
+        self.events_by_handoff: dict[UUID, list[HandoffEvent]] = {}
+        self.race = False
+
+    async def create(self, handoff: Handoff, event: HandoffEvent) -> None:
+        self.handoffs[handoff.id] = handoff
+        self.events_by_handoff[handoff.id] = [event]
+
+    async def get(self, handoff_id: UUID) -> Handoff | None:
+        return self.handoffs.get(handoff_id)
+
+    async def events(self, handoff_id: UUID) -> list[HandoffEvent]:
+        events = self.events_by_handoff.get(handoff_id, [])
+        return sorted(events, key=lambda event: event.sequence)
+
+    async def list_for(
+        self,
+        user_id: UUID,
+        box: str,
+        status: HandoffStatus | None,
+        revision_id: UUID | None,
+    ) -> list[Handoff]:
+        if box == "inbox":
+            selected = [
+                handoff
+                for handoff in self.handoffs.values()
+                if handoff.receiver_user_id == user_id
+                and handoff.status != HandoffStatus.DRAFT
+            ]
+        elif box == "sent":
+            selected = [
+                handoff
+                for handoff in self.handoffs.values()
+                if handoff.submitter_user_id == user_id
+            ]
+        else:
+            selected = [
+                handoff
+                for handoff in self.handoffs.values()
+                if user_id in (handoff.submitter_user_id, handoff.receiver_user_id)
+            ]
+        if status is not None:
+            selected = [h for h in selected if h.status == status]
+        if revision_id is not None:
+            selected = [h for h in selected if h.revision_id == revision_id]
+        return sorted(selected, key=lambda h: h.created_at, reverse=True)
+
+    async def apply_transition(
+        self,
+        handoff_id: UUID,
+        expected_status: HandoffStatus,
+        result: TransitionResult,
+        actor_id: UUID,
+        now: datetime,
+    ) -> Handoff | None:
+        if self.race:
+            return None
+        handoff = self.handoffs.get(handoff_id)
+        if handoff is None or handoff.status != expected_status:
+            return None
+        updated = replace(
+            handoff,
+            status=result.to_status,
+            updated_at=now,
+            submitted_at=now if result.submitted else handoff.submitted_at,
+            decided_at=now if result.decided else handoff.decided_at,
+        )
+        self.handoffs[handoff_id] = updated
+        sequence = (
+            max(event.sequence for event in self.events_by_handoff[handoff_id]) + 1
+        )
+        self.events_by_handoff[handoff_id].append(
+            HandoffEvent(
+                id=uuid4(),
+                handoff_id=handoff_id,
+                sequence=sequence,
+                event_type=result.event_type,
+                from_status=result.from_status,
+                to_status=result.to_status,
+                actor_user_id=actor_id,
+                comment=result.comment,
+                created_at=now,
+            )
+        )
+        return updated
+
+
+@pytest.fixture
+def fake_repository() -> FakeHandoffRepository:
+    return FakeHandoffRepository()
+
+
+@pytest.fixture
+def client(fake_repository: FakeHandoffRepository) -> TestClient:
+    app = create_app()
+    app.dependency_overrides[get_handoff_repository] = lambda: fake_repository
+    return TestClient(app)
+
+
+@pytest.fixture
+def headers() -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_access_token(SUBMITTER_ID)}"}
+
+
+def receiver_headers() -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_access_token(RECEIVER_ID)}"}
+
+
+def outsider_headers() -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_access_token(uuid4())}"}
+
+
+def create_handoff(
+    client: TestClient,
+    headers: dict[str, str],
+    revision_id: UUID | None = None,
+    receiver_user_id: UUID = RECEIVER_ID,
+    note: str | None = None,
+) -> dict:
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "revision_id": str(revision_id or uuid4()),
+            "receiver_user_id": str(receiver_user_id),
+            "note": note,
+        },
+        headers=headers,
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+def test_create_handoff_is_draft_with_created_event(client, headers) -> None:
+    revision_id = uuid4()
+
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "revision_id": str(revision_id),
+            "receiver_user_id": str(RECEIVER_ID),
+            "note": "ready for review",
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "DRAFT"
+    assert body["submitter_user_id"] == str(SUBMITTER_ID)
+    assert body["receiver_user_id"] == str(RECEIVER_ID)
+    assert body["revision_id"] == str(revision_id)
+    assert body["version"] == 1
+    assert body["note"] == "ready for review"
+    assert len(body["events"]) == 1
+    event = body["events"][0]
+    assert event["sequence"] == 1
+    assert event["event_type"] == "CREATED"
+    assert event["from_status"] is None
+    assert event["to_status"] == "DRAFT"
+    assert event["actor_user_id"] == str(SUBMITTER_ID)
+
+
+def test_create_handoff_to_self_is_400(client, headers) -> None:
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "revision_id": str(uuid4()),
+            "receiver_user_id": str(SUBMITTER_ID),
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 400
+
+
+def test_submit_requires_submitter(client, headers) -> None:
+    handoff = create_handoff(client, headers)
+
+    response = client.post(
+        f"/api/v1/handoffs/{handoff['id']}/submit", headers=headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "SUBMITTED"
+
+
+def test_submit_by_receiver_is_403(client, headers) -> None:
+    handoff = create_handoff(client, headers)
+
+    response = client.post(
+        f"/api/v1/handoffs/{handoff['id']}/submit", headers=receiver_headers()
+    )
+
+    assert response.status_code == 403
+
+
+def test_submit_by_non_party_is_404(client, headers) -> None:
+    handoff = create_handoff(client, headers)
+
+    response = client.post(
+        f"/api/v1/handoffs/{handoff['id']}/submit", headers=outsider_headers()
+    )
+
+    assert response.status_code == 404
+
+
+def test_accept_moves_to_accepted(client, headers) -> None:
+    handoff = create_handoff(client, headers)
+    client.post(f"/api/v1/handoffs/{handoff['id']}/submit", headers=headers)
+
+    response = client.post(
+        f"/api/v1/handoffs/{handoff['id']}/accept", headers=receiver_headers()
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ACCEPTED"
+
+
+def test_accept_draft_is_409(client, headers) -> None:
+    handoff = create_handoff(client, headers)
+
+    response = client.post(
+        f"/api/v1/handoffs/{handoff['id']}/accept", headers=receiver_headers()
+    )
+
+    assert response.status_code == 409
+
+
+def test_reject_requires_comment_and_is_final(client, headers) -> None:
+    handoff = create_handoff(client, headers)
+    client.post(f"/api/v1/handoffs/{handoff['id']}/submit", headers=headers)
+
+    rejected = client.post(
+        f"/api/v1/handoffs/{handoff['id']}/reject",
+        json={"comment": "  needs work  "},
+        headers=receiver_headers(),
+    )
+
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "REJECTED"
+
+    accepted = client.post(
+        f"/api/v1/handoffs/{handoff['id']}/accept", headers=receiver_headers()
+    )
+    assert accepted.status_code == 409
+
+
+def test_reject_with_blank_comment_is_422(client, headers) -> None:
+    handoff = create_handoff(client, headers)
+    client.post(f"/api/v1/handoffs/{handoff['id']}/submit", headers=headers)
+
+    for comment in ("", "   "):
+        response = client.post(
+            f"/api/v1/handoffs/{handoff['id']}/reject",
+            json={"comment": comment},
+            headers=receiver_headers(),
+        )
+        assert response.status_code == 422
+
+
+def test_cancel_draft_and_submitted_by_submitter(client, headers) -> None:
+    draft = create_handoff(client, headers)
+    cancelled_draft = client.post(
+        f"/api/v1/handoffs/{draft['id']}/cancel", headers=headers
+    )
+    assert cancelled_draft.status_code == 200
+    assert cancelled_draft.json()["status"] == "CANCELLED"
+
+    submitted = create_handoff(client, headers)
+    client.post(f"/api/v1/handoffs/{submitted['id']}/submit", headers=headers)
+    cancelled_submitted = client.post(
+        f"/api/v1/handoffs/{submitted['id']}/cancel", headers=headers
+    )
+    assert cancelled_submitted.status_code == 200
+    assert cancelled_submitted.json()["status"] == "CANCELLED"
+
+
+def test_cancel_by_receiver_is_403(client, headers) -> None:
+    handoff = create_handoff(client, headers)
+
+    response = client.post(
+        f"/api/v1/handoffs/{handoff['id']}/cancel", headers=receiver_headers()
+    )
+
+    assert response.status_code == 403
+
+
+def test_cancel_accepted_is_409(client, headers) -> None:
+    handoff = create_handoff(client, headers)
+    client.post(f"/api/v1/handoffs/{handoff['id']}/submit", headers=headers)
+    client.post(f"/api/v1/handoffs/{handoff['id']}/accept", headers=receiver_headers())
+
+    response = client.post(
+        f"/api/v1/handoffs/{handoff['id']}/cancel", headers=headers
+    )
+
+    assert response.status_code == 409
+
+
+def test_resubmission_creates_new_draft(client, headers) -> None:
+    revision_id = uuid4()
+    first = create_handoff(client, headers, revision_id=revision_id)
+    client.post(f"/api/v1/handoffs/{first['id']}/submit", headers=headers)
+    client.post(
+        f"/api/v1/handoffs/{first['id']}/reject",
+        json={"comment": "fix lint"},
+        headers=receiver_headers(),
+    )
+
+    second = create_handoff(client, headers, revision_id=revision_id)
+
+    assert second["status"] == "DRAFT"
+    assert second["id"] != first["id"]
+    old = client.get(f"/api/v1/handoffs/{first['id']}", headers=headers)
+    assert old.json()["status"] == "REJECTED"
+
+
+def test_inbox_excludes_draft_and_sent_includes_it(client, headers) -> None:
+    draft = create_handoff(client, headers)
+    submitted = create_handoff(client, headers)
+    client.post(f"/api/v1/handoffs/{submitted['id']}/submit", headers=headers)
+
+    inbox = client.get("/api/v1/handoffs", headers=receiver_headers())
+    assert inbox.status_code == 200
+    assert [item["id"] for item in inbox.json()] == [submitted["id"]]
+
+    sent = client.get("/api/v1/handoffs?box=sent", headers=headers)
+    assert sent.status_code == 200
+    sent_ids = [item["id"] for item in sent.json()]
+    assert draft["id"] in sent_ids
+    assert submitted["id"] in sent_ids
+
+
+def test_list_all_filters_by_revision(client, headers) -> None:
+    revision_a = uuid4()
+    revision_b = uuid4()
+    handoff_a = create_handoff(client, headers, revision_id=revision_a)
+    create_handoff(client, headers, revision_id=revision_b)
+
+    response = client.get(
+        f"/api/v1/handoffs?box=all&revision_id={revision_a}", headers=headers
+    )
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()] == [handoff_a["id"]]
+
+
+def test_events_ordered_by_sequence(client, headers) -> None:
+    handoff = create_handoff(client, headers)
+    submitted = client.post(
+        f"/api/v1/handoffs/{handoff['id']}/submit", headers=headers
+    )
+    accepted = client.post(
+        f"/api/v1/handoffs/{handoff['id']}/accept", headers=receiver_headers()
+    )
+
+    events = accepted.json()["events"]
+    assert [event["sequence"] for event in events] == [1, 2, 3]
+    assert [event["event_type"] for event in events] == [
+        "CREATED",
+        "SUBMITTED",
+        "ACCEPTED",
+    ]
+    assert len(submitted.json()["events"]) == 2
+
+
+def test_lost_race_is_409(client, headers, fake_repository) -> None:
+    handoff = create_handoff(client, headers)
+    fake_repository.race = True
+
+    response = client.post(
+        f"/api/v1/handoffs/{handoff['id']}/submit", headers=headers
+    )
+
+    assert response.status_code == 409
+
+
+def test_handoff_endpoints_require_token(client) -> None:
+    assert client.get("/api/v1/handoffs").status_code == 401
+    assert (
+        client.post(
+            "/api/v1/handoffs",
+            json={"revision_id": str(uuid4()), "receiver_user_id": str(uuid4())},
+        ).status_code
+        == 401
+    )
+
+
+def test_bad_signature_is_rejected(client) -> None:
+    token = jwt.encode(
+        {
+            "sub": str(SUBMITTER_ID),
+            "exp": datetime.now(UTC) + timedelta(minutes=5),
+        },
+        "not-the-shared-secret-but-long-enough",
+        algorithm=AUTH_ALGORITHM,
+    )
+
+    response = client.get(
+        "/api/v1/handoffs", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 401
+
+
+def test_expired_token_is_rejected(client) -> None:
+    token = jwt.encode(
+        {
+            "sub": str(SUBMITTER_ID),
+            "exp": datetime.now(UTC) - timedelta(minutes=1),
+        },
+        AUTH_SECRET_KEY,
+        algorithm=AUTH_ALGORITHM,
+    )
+
+    response = client.get(
+        "/api/v1/handoffs", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 401
+
+
+def test_token_minted_by_auth_service_is_accepted(client) -> None:
+    response = client.get(
+        "/api/v1/handoffs",
+        headers={"Authorization": f"Bearer {create_access_token(SUBMITTER_ID)}"},
+    )
+
+    assert response.status_code == 200
