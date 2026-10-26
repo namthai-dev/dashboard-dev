@@ -1,0 +1,38 @@
+SHELL := /bin/bash
+
+.PHONY: install up down run migrate-up migration-create test lint logs status
+
+install:
+	cd api && uv sync
+	cd web && npm install
+
+up:
+	docker compose up -d --build
+
+down:
+	docker compose down
+
+run:
+	@trap 'kill 0' SIGINT; \
+	(cd api && uv run uvicorn services.project_service.main:app --reload --port 8000) & \
+	(cd web && npm start) & \
+	wait
+
+migrate-up:
+	cd api && uv run alembic -c migrations/$(SERVICE)/alembic.ini upgrade head
+
+migration-create:
+	cd api && uv run alembic -c migrations/$(SERVICE)/alembic.ini revision --autogenerate -m "$(MESSAGE)"
+
+test:
+	cd api && uv run pytest
+
+lint:
+	cd api && uv run ruff check .
+	cd web && npm run lint
+
+logs:
+	docker compose logs -f
+
+status:
+	docker compose ps
