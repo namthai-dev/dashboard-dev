@@ -1,13 +1,21 @@
-import { HelloCard } from "../components/HelloCard";
-import { useGreeting } from "../hooks/useGreeting";
+import { CallToAction } from "../components/CallToAction";
+import { Features } from "../components/Features";
+import { FlowStages } from "../components/FlowStages";
+import { Footer } from "../components/Footer";
+import { Hero } from "../components/Hero";
+import { NavBar } from "../components/NavBar";
 
 export function HomePage() {
-  const { greeting, error, loading } = useGreeting();
-
   return (
-    <main className="page">
-      <h1>ASIC Design Flow Dashboard</h1>
-      <HelloCard greeting={greeting} error={error} loading={loading} />
-    </main>
+    <>
+      <NavBar />
+      <main id="top">
+        <Hero />
+        <FlowStages />
+        <Features />
+        <CallToAction />
+      </main>
+      <Footer />
+    </>
   );
 }
