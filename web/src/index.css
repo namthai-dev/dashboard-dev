@@ -620,6 +620,10 @@ a {
   color: var(--ink);
 }
 
+.auth__content {
+  width: min(100%, 26rem);
+}
+
 .auth-card {
   width: min(100%, 26rem);
 }

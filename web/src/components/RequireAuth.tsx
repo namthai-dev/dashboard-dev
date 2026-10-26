@@ -4,7 +4,7 @@ import { useAuth } from "../stores/auth";
 import { LoadingState } from "./LoadingState";
 
 export function RequireAuth() {
-  const { status } = useAuth();
+  const { status, sessionExpired } = useAuth();
   const location = useLocation();
 
   if (status === "loading") {
@@ -16,7 +16,10 @@ export function RequireAuth() {
       <Navigate
         to="/signin"
         replace
-        state={{ from: location.pathname + location.search }}
+        state={{
+          from: location.pathname + location.search,
+          reason: sessionExpired ? "expired" : undefined,
+        }}
       />
     );
   }

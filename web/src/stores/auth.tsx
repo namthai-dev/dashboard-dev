@@ -13,13 +13,14 @@ import {
   storeAccessToken,
 } from "../lib/sessionToken";
 import { fetchCurrentUser } from "../services/auth";
-import { setUnauthorizedHandler } from "../services/http";
+import { ApiError, setUnauthorizedHandler } from "../services/http";
 import type { User } from "../types";
 
 export type AuthStatus = "loading" | "authenticated" | "anonymous";
 
 export interface AuthState {
   status: AuthStatus;
+  sessionExpired: boolean;
   user: User | null;
   token: string | null;
   saveSession: (token: string, user: User) => void;
@@ -34,6 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>(() =>
     getAccessToken() ? "loading" : "anonymous",
   );
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
     if (!token) {
@@ -50,12 +52,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setStatus("authenticated");
         }
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
         if (!active) {
           return;
         }
-        clearAccessToken();
-        setToken(null);
+        const sessionRejected =
+          cause instanceof ApiError &&
+          (cause.status === 401 || cause.status === 403);
+        if (sessionRejected) {
+          clearAccessToken();
+          setToken(null);
+          setSessionExpired(true);
+        }
         setUser(null);
         setStatus("anonymous");
       });
@@ -72,6 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setToken(null);
         setUser(null);
         setStatus("anonymous");
+        setSessionExpired(true);
       }),
     [],
   );
@@ -79,6 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthState>(
     () => ({
       status,
+      sessionExpired,
       user,
       token,
       saveSession: (nextToken, nextUser) => {
@@ -86,15 +96,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setToken(nextToken);
         setUser(nextUser);
         setStatus("authenticated");
+        setSessionExpired(false);
       },
       signOut: () => {
         clearAccessToken();
         setToken(null);
         setUser(null);
         setStatus("anonymous");
+        setSessionExpired(false);
       },
     }),
-    [status, user, token],
+    [status, sessionExpired, user, token],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
