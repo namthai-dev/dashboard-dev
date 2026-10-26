@@ -6,6 +6,8 @@ interface ConfirmDialogProps {
   description?: ReactNode;
   confirmLabel: string;
   pending?: boolean;
+  confirmDisabled?: boolean;
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -16,6 +18,8 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   pending = false,
+  confirmDisabled = false,
+  children,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -53,6 +57,7 @@ export function ConfirmDialog({
         {title}
       </h2>
       {description && <p className="dialog__description">{description}</p>}
+      {children && <div className="dialog__body">{children}</div>}
       <div className="dialog__actions">
         <button
           className="button button--ghost button--small"
@@ -67,7 +72,7 @@ export function ConfirmDialog({
           className="button button--primary button--small"
           type="button"
           onClick={onConfirm}
-          disabled={pending}
+          disabled={pending || confirmDisabled}
         >
           {pending ? "Please wait…" : confirmLabel}
         </button>

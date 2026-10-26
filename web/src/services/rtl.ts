@@ -57,6 +57,10 @@ export function getRevision(revisionId: string): Promise<RevisionDetail> {
 }
 
 export function getRevisions(ids: string[]): Promise<RevisionSummary[]> {
+  if (ids.length === 0) {
+    return Promise.resolve([]);
+  }
+
   const params = new URLSearchParams();
   for (const id of ids) {
     params.append("ids", id);

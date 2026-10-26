@@ -4,9 +4,11 @@ import { AppShell } from "./components/AppShell";
 import { GuestOnly } from "./components/GuestOnly";
 import { RequireAuth } from "./components/RequireAuth";
 import { AuthPage } from "./pages/AuthPage";
+import { HandoffDetailPage } from "./pages/HandoffDetailPage";
 import { HandoffsPage } from "./pages/HandoffsPage";
 import { HomePage } from "./pages/HomePage";
 import { ModuleDetailPage } from "./pages/ModuleDetailPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { RevisionDetailPage } from "./pages/RevisionDetailPage";
@@ -32,8 +34,13 @@ export function App() {
                 element={<RevisionDetailPage />}
               />
               <Route path="/handoffs" element={<HandoffsPage />} />
+              <Route
+                path="/handoffs/:handoffId"
+                element={<HandoffDetailPage />}
+              />
             </Route>
           </Route>
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>
