@@ -75,6 +75,7 @@ async def upload_artifact(
 
     try:
         return await repository.add_artifact(
+            artifact_id,
             revision_id,
             filename,
             upload.content_type,

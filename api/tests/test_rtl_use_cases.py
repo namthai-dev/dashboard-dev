@@ -39,6 +39,7 @@ class FakeRtlRepository:
         self.modules: dict[UUID, ModuleSummary] = {}
         self.revisions: dict[UUID, RevisionDetail] = {}
         self.artifacts: dict[UUID, Artifact] = {}
+        self.add_artifact_calls: list[UUID] = []
         self.add_artifact_error: Exception | None = None
         if module is not None:
             self.modules[module.id] = module
@@ -147,6 +148,7 @@ class FakeRtlRepository:
 
     async def add_artifact(
         self,
+        artifact_id: UUID,
         revision_id: UUID,
         filename: str,
         content_type: str,
@@ -157,8 +159,9 @@ class FakeRtlRepository:
     ) -> Artifact:
         if self.add_artifact_error is not None:
             raise self.add_artifact_error
+        self.add_artifact_calls.append(artifact_id)
         artifact = Artifact(
-            id=UUID(object_key.rsplit("/", 1)[-1]),
+            id=artifact_id,
             revision_id=revision_id,
             filename=filename,
             content_type=content_type,
@@ -257,6 +260,8 @@ async def test_upload_hashes_content_and_generates_object_key() -> None:
     assert artifact.sha256 == hashlib.sha256(b"hello").hexdigest()
     assert artifact.size_bytes == 5
     assert artifact.filename == "design.zip"
+    assert repository.add_artifact_calls == [artifact.id]
+    assert artifact.object_key == f"rtl/artifacts/{artifact.id}"
     assert storage.puts == [(f"rtl/artifacts/{artifact.id}", b"hello", 5, "application/zip")]
 
 

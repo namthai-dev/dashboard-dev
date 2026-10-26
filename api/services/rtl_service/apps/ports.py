@@ -21,7 +21,7 @@ class UploadedFile:
 
 
 class RtlRepository(Protocol):
-    """Persistence port for modules, revisions, and artifacts."""
+    """Persistence port. List methods return newest-first."""
 
     async def add_module(
         self,
@@ -64,6 +64,7 @@ class RtlRepository(Protocol):
 
     async def add_artifact(
         self,
+        artifact_id: UUID,
         revision_id: UUID,
         filename: str,
         content_type: str,
