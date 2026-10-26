@@ -7,6 +7,7 @@ interface ConfirmDialogProps {
   confirmLabel: string;
   pending?: boolean;
   confirmDisabled?: boolean;
+  error?: string | null;
   children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
@@ -19,6 +20,7 @@ export function ConfirmDialog({
   confirmLabel,
   pending = false,
   confirmDisabled = false,
+  error = null,
   children,
   onConfirm,
   onCancel,
@@ -58,6 +60,11 @@ export function ConfirmDialog({
       </h2>
       {description && <p className="dialog__description">{description}</p>}
       {children && <div className="dialog__body">{children}</div>}
+      {error && (
+        <p className="form-error dialog__error" role="alert">
+          {error}
+        </p>
+      )}
       <div className="dialog__actions">
         <button
           className="button button--ghost button--small"

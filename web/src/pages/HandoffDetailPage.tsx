@@ -276,7 +276,10 @@ export function HandoffDetailPage() {
                     <button
                       className="button button--primary button--small"
                       type="button"
-                      onClick={() => setAcceptOpen(true)}
+                      onClick={() => {
+                        setActionError(null);
+                        setAcceptOpen(true);
+                      }}
                       disabled={pending}
                     >
                       Accept
@@ -285,6 +288,7 @@ export function HandoffDetailPage() {
                       className="button button--ghost button--small"
                       type="button"
                       onClick={() => {
+                        setActionError(null);
                         setRejectReason("");
                         setRejectOpen(true);
                       }}
@@ -308,7 +312,10 @@ export function HandoffDetailPage() {
                   <button
                     className="button button--ghost button--small"
                     type="button"
-                    onClick={() => setCancelOpen(true)}
+                    onClick={() => {
+                      setActionError(null);
+                      setCancelOpen(true);
+                    }}
                     disabled={pending}
                   >
                     Cancel
@@ -402,6 +409,7 @@ export function HandoffDetailPage() {
         description="The submitter will see this deliverable as accepted."
         confirmLabel="Accept handoff"
         pending={pending}
+        error={actionError}
         onConfirm={handleAccept}
         onCancel={() => setAcceptOpen(false)}
       />
@@ -413,6 +421,7 @@ export function HandoffDetailPage() {
         confirmLabel="Reject handoff"
         pending={pending}
         confirmDisabled={!rejectReason.trim()}
+        error={actionError}
         onConfirm={handleReject}
         onCancel={() => {
           setRejectOpen(false);
@@ -437,6 +446,7 @@ export function HandoffDetailPage() {
         description="The handoff will close and cannot be reopened."
         confirmLabel="Cancel handoff"
         pending={pending}
+        error={actionError}
         onConfirm={handleCancel}
         onCancel={() => setCancelOpen(false)}
       />

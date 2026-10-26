@@ -1715,6 +1715,10 @@ a {
   margin-top: 1rem;
 }
 
+.dialog__error {
+  margin-top: 1rem;
+}
+
 .dialog__actions {
   display: flex;
   justify-content: flex-end;
