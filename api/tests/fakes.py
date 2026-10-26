@@ -1,3 +1,4 @@
+import hashlib
 import io
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -115,6 +116,33 @@ class FakeRtlRepository:
             self.seed_revision(module, created_by_user_id=created_by_user_id).id
             for _ in range(count)
         ]
+
+    def seed_open_revision(self) -> UUID:
+        """Insert an OPEN revision under a fresh module and return its id."""
+        module = self.seed_module()
+        return self.seed_revision(module).id
+
+    def seed_ready_artifact(
+        self,
+        content: bytes,
+        filename: str = "design.zip",
+        content_type: str = "application/zip",
+    ) -> Artifact:
+        """Insert an artifact row for the given content and return it."""
+        revision_id = self.seed_open_revision()
+        artifact = Artifact(
+            id=uuid4(),
+            revision_id=revision_id,
+            filename=filename,
+            content_type=content_type,
+            size_bytes=len(content),
+            sha256=hashlib.sha256(content).hexdigest(),
+            object_key=f"rtl/artifacts/{uuid4()}",
+            uploaded_by_user_id=uuid4(),
+            created_at=self._now(),
+        )
+        self.artifacts[artifact.id] = artifact
+        return artifact
 
     async def add_module(
         self,
@@ -273,11 +301,16 @@ class FakeRtlRepository:
 class FakeArtifactStorage:
     """In-memory artifact storage implementing the ArtifactStorage protocol."""
 
-    def __init__(self, put_error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        put_error: Exception | None = None,
+        open_error: Exception | None = None,
+    ) -> None:
         self.puts: list[tuple[str, bytes, int, str]] = []
         self.removes: list[str] = []
         self.objects: dict[str, bytes] = {}
         self.put_error = put_error
+        self.open_error = open_error
 
     def put(
         self, key: str, data: BinaryIO, length: int, content_type: str
@@ -289,6 +322,8 @@ class FakeArtifactStorage:
         self.objects[key] = payload
 
     def open(self, key: str) -> BinaryIO:
+        if self.open_error is not None:
+            raise self.open_error
         return io.BytesIO(self.objects[key])
 
     def remove(self, key: str) -> None:

@@ -84,3 +84,18 @@ class RevisionDetailResponse(RevisionSummaryResponse):
     source_files: list[str]
     notes: str | None
     sealed_by_user_id: UUID | None
+
+
+class ArtifactResponse(BaseModel):
+    """Public representation of a stored artifact; the object key stays internal."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    revision_id: UUID
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    uploaded_by_user_id: UUID
+    created_at: datetime

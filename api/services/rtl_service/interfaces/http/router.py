@@ -1,17 +1,34 @@
-from typing import Annotated
+from typing import Annotated, BinaryIO
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
+from starlette.background import BackgroundTask
+from starlette.concurrency import iterate_in_threadpool
+from starlette.responses import StreamingResponse
 
+from services.rtl_service.apps.artifacts import (
+    list_artifacts as list_artifacts_use_case,
+)
+from services.rtl_service.apps.artifacts import (
+    open_artifact as open_artifact_use_case,
+)
+from services.rtl_service.apps.artifacts import (
+    upload_artifact as upload_artifact_use_case,
+)
 from services.rtl_service.apps.errors import (
+    ArtifactNotFound,
+    ArtifactObjectMissing,
+    ArtifactTooLarge,
     DuplicateCommitId,
     DuplicateModuleName,
+    EmptyArtifact,
     ModuleArchived,
     ModuleNotFound,
     NotModuleOwner,
     NotSealAuthorized,
     RevisionNotFound,
     RevisionSealed,
+    StorageFailure,
 )
 from services.rtl_service.apps.modules import (
     create_module as create_module_use_case,
@@ -23,6 +40,7 @@ from services.rtl_service.apps.modules import (
 from services.rtl_service.apps.modules import (
     update_module as update_module_use_case,
 )
+from services.rtl_service.apps.ports import UploadedFile
 from services.rtl_service.apps.revisions import (
     create_revision as create_revision_use_case,
 )
@@ -37,10 +55,13 @@ from services.rtl_service.apps.revisions import (
     seal_revision as seal_revision_use_case,
 )
 from services.rtl_service.interfaces.http.dependencies import (
+    ArtifactStorageDep,
     CurrentUserId,
+    MaxArtifactBytesDep,
     RtlRepositoryDep,
 )
 from services.rtl_service.interfaces.http.schemas import (
+    ArtifactResponse,
     ModuleCreate,
     ModuleResponse,
     ModuleUpdate,
@@ -50,6 +71,14 @@ from services.rtl_service.interfaces.http.schemas import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["rtl"])
+
+
+def close_stream(stream: BinaryIO) -> None:
+    """Close a download stream and return its connection to the pool if supported."""
+    stream.close()
+    release_conn = getattr(stream, "release_conn", None)
+    if release_conn is not None:
+        release_conn()
 
 
 @router.post(
@@ -267,3 +296,112 @@ async def seal_revision(
             status_code=status.HTTP_409_CONFLICT, detail="Revision is sealed"
         ) from error
     return RevisionDetailResponse.model_validate(revision)
+
+
+@router.post(
+    "/revisions/{revision_id}/artifacts",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ArtifactResponse,
+)
+async def upload_revision_artifact(
+    revision_id: UUID,
+    file: Annotated[UploadFile, File()],
+    repository: RtlRepositoryDep,
+    storage: ArtifactStorageDep,
+    max_bytes: MaxArtifactBytesDep,
+    current_user_id: CurrentUserId,
+) -> ArtifactResponse:
+    """Store an uploaded artifact against an open revision."""
+    try:
+        artifact = await upload_artifact_use_case(
+            repository,
+            storage,
+            revision_id,
+            UploadedFile(
+                filename=file.filename or "artifact",
+                content_type=file.content_type or "application/octet-stream",
+                stream=file.file,
+            ),
+            current_user_id,
+            max_bytes,
+        )
+    except ArtifactTooLarge as error:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="Artifact exceeds the size limit",
+        ) from error
+    except EmptyArtifact as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Artifact is empty"
+        ) from error
+    except RevisionSealed as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Revision is sealed"
+        ) from error
+    except RevisionNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Revision not found"
+        ) from error
+    except StorageFailure as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Artifact storage failed",
+        ) from error
+    return ArtifactResponse.model_validate(artifact)
+
+
+@router.get(
+    "/revisions/{revision_id}/artifacts",
+    response_model=list[ArtifactResponse],
+)
+async def list_revision_artifacts(
+    revision_id: UUID,
+    repository: RtlRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> list[ArtifactResponse]:
+    """Return a revision's artifacts oldest-first, or 404 for an unknown revision."""
+    try:
+        await get_revision_use_case(repository, revision_id)
+    except RevisionNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Revision not found"
+        ) from error
+    artifacts = await list_artifacts_use_case(repository, revision_id)
+    return [ArtifactResponse.model_validate(artifact) for artifact in artifacts]
+
+
+@router.get("/artifacts/{artifact_id}/download")
+async def download_artifact(
+    artifact_id: UUID,
+    repository: RtlRepositoryDep,
+    storage: ArtifactStorageDep,
+    current_user_id: CurrentUserId,
+) -> StreamingResponse:
+    """Stream an artifact's stored bytes as a download."""
+    try:
+        artifact, stream = await open_artifact_use_case(
+            repository, storage, artifact_id
+        )
+    except (ArtifactNotFound, ArtifactObjectMissing) as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Artifact not found"
+        ) from error
+    except StorageFailure as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Artifact storage failed",
+        ) from error
+
+    safe_name = (
+        artifact.filename.replace('"', "").replace("\r", "").replace("\n", "")
+        or "artifact"
+    )
+    return StreamingResponse(
+        iterate_in_threadpool(iter(lambda: stream.read(65536), b"")),
+        media_type=artifact.content_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "Content-Length": str(artifact.size_bytes),
+        },
+        background=BackgroundTask(close_stream, stream),
+    )
