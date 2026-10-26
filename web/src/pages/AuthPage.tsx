@@ -5,10 +5,10 @@ import { AuthLayout } from "../components/AuthLayout";
 import { useAuth } from "../stores/auth";
 
 export function AuthPage({ mode }: { mode: AuthMode }) {
-  const { user } = useAuth();
+  const { status } = useAuth();
 
-  if (user) {
-    return <Navigate to="/" replace />;
+  if (status === "authenticated") {
+    return <Navigate to="/projects" replace />;
   }
 
   return (

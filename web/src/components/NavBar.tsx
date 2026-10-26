@@ -4,7 +4,7 @@ import { useAuth } from "../stores/auth";
 import { Logo } from "./Logo";
 
 export function NavBar() {
-  const { user, signOut } = useAuth();
+  const { status, user, signOut } = useAuth();
 
   return (
     <header className="nav">
@@ -13,10 +13,11 @@ export function NavBar() {
         <nav className="nav__links" aria-label="Primary">
           <a href="#flow">Flow</a>
           <a href="#features">Features</a>
-          {user ? (
+          {status === "authenticated" ? (
             <>
-              <span className="nav__user" title={user.email}>
-                {user.email}
+              <Link to="/projects">Open dashboard</Link>
+              <span className="nav__user" title={user?.email}>
+                {user?.email}
               </span>
               <button
                 className="button button--ghost button--small"

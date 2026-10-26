@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { loginUser, registerUser } from "../services/auth";
 import { useAuth } from "../stores/auth";
@@ -9,6 +9,7 @@ export type AuthMode = "signin" | "signup";
 export function AuthForm({ mode }: { mode: AuthMode }) {
   const isSignUp = mode === "signup";
   const navigate = useNavigate();
+  const location = useLocation();
   const { saveSession } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,7 +27,9 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         ? await registerUser(email, password)
         : await loginUser(email, password);
       saveSession(result.access_token, result.user);
-      navigate("/");
+      const redirectTo =
+        (location.state as { from?: string } | null)?.from ?? "/projects";
+      navigate(redirectTo);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Something went wrong");
     } finally {

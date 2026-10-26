@@ -7,46 +7,57 @@ import {
   type ReactNode,
 } from "react";
 
+import {
+  clearAccessToken,
+  getAccessToken,
+  storeAccessToken,
+} from "../lib/sessionToken";
 import { fetchCurrentUser } from "../services/auth";
+import { setUnauthorizedHandler } from "../services/http";
 import type { User } from "../types";
 
-interface AuthState {
+export type AuthStatus = "loading" | "authenticated" | "anonymous";
+
+export interface AuthState {
+  status: AuthStatus;
   user: User | null;
   token: string | null;
   saveSession: (token: string, user: User) => void;
   signOut: () => void;
 }
 
-const TOKEN_KEY = "asic-flow-token";
-
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() =>
-    localStorage.getItem(TOKEN_KEY),
-  );
+  const [token, setToken] = useState<string | null>(() => getAccessToken());
   const [user, setUser] = useState<User | null>(null);
+  const [status, setStatus] = useState<AuthStatus>(() =>
+    getAccessToken() ? "loading" : "anonymous",
+  );
 
   useEffect(() => {
     if (!token) {
+      setStatus("anonymous");
       return;
     }
 
     let active = true;
 
-    fetchCurrentUser(token)
+    fetchCurrentUser()
       .then((currentUser) => {
         if (active) {
           setUser(currentUser);
+          setStatus("authenticated");
         }
       })
       .catch(() => {
         if (!active) {
           return;
         }
-        localStorage.removeItem(TOKEN_KEY);
+        clearAccessToken();
         setToken(null);
         setUser(null);
+        setStatus("anonymous");
       });
 
     return () => {
@@ -54,22 +65,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [token]);
 
+  useEffect(
+    () =>
+      setUnauthorizedHandler(() => {
+        clearAccessToken();
+        setToken(null);
+        setUser(null);
+        setStatus("anonymous");
+      }),
+    [],
+  );
+
   const value = useMemo<AuthState>(
     () => ({
+      status,
       user,
       token,
       saveSession: (nextToken, nextUser) => {
-        localStorage.setItem(TOKEN_KEY, nextToken);
+        storeAccessToken(nextToken);
         setToken(nextToken);
         setUser(nextUser);
+        setStatus("authenticated");
       },
       signOut: () => {
-        localStorage.removeItem(TOKEN_KEY);
+        clearAccessToken();
         setToken(null);
         setUser(null);
+        setStatus("anonymous");
       },
     }),
-    [user, token],
+    [status, user, token],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
