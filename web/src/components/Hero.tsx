@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+
 export function Hero() {
   return (
     <section className="hero">
@@ -13,9 +15,9 @@ export function Hero() {
           traceability your next tapeout depends on.
         </p>
         <div className="hero__actions">
-          <a className="button button--primary" href="#flow">
-            Explore the flow
-          </a>
+          <Link className="button button--primary" to="/signup">
+            Get started
+          </Link>
           <a className="button button--ghost" href="#features">
             See what's inside
           </a>

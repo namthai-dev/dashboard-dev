@@ -43,6 +43,7 @@ services:
     build: ./api
     environment:
       DATABASE_URL: postgresql+asyncpg://asic:asic@postgres:5432/asic
+      AUTH_SECRET_KEY: local-dev-only-change-me-please-32-bytes
     ports:
       - "8000:8000"
     depends_on:
