@@ -14,7 +14,7 @@ down:
 
 run:
 	@trap 'kill 0' SIGINT; \
-	(cd api && uv run uvicorn services.project_service.main:app --reload --port 8000) & \
+	(cd api && uv run uvicorn main:app --reload --port 8000) & \
 	(cd web && npm start) & \
 	wait
 

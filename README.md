@@ -38,7 +38,8 @@ make status  # show container status
 make down    # stop the stack
 ```
 
-Compose runs the frontend, the API, PostgreSQL, Redis, MinIO, and RabbitMQ.
+Compose runs the frontend, the API (hosting every service's routes), PostgreSQL, Redis,
+MinIO, and RabbitMQ.
 
 ## Developer commands
 
@@ -57,16 +58,23 @@ make status
 
 ## API
 
-| Method | Path            | Description            |
-| ------ | --------------- | ---------------------- |
-| GET    | `/health`       | Liveness probe         |
-| GET    | `/api/v1/hello` | Greeting for the home page |
+The API hosts every service on port 8000:
+
+| Method | Path                    | Service | Description                          |
+| ------ | ----------------------- | ------- | ------------------------------------ |
+| GET    | `/health`               | all     | Liveness probe                       |
+| GET    | `/api/v1/hello`         | project | Greeting for the home page           |
+| POST   | `/api/v1/auth/register` | auth    | Create an account and return a token |
+| POST   | `/api/v1/auth/login`    | auth    | Exchange credentials for a token     |
+| GET    | `/api/v1/auth/me`       | auth    | Return the signed-in user            |
 
 ## Project structure
 
 ```text
 ├── api/
+│   ├── main.py                # hosts every service's routes
 │   ├── services/
+│   │   ├── auth_service/
 │   │   └── project_service/
 │   │       ├── domains/       # Entities, value objects, domain rules
 │   │       ├── apps/          # Use cases
@@ -93,13 +101,24 @@ make status
 Each service owns its data and its migration history. Services communicate through APIs
 and asynchronous events; long-running EDA jobs run in background workers.
 
+## Authentication
+
+Sign up and sign in from `/signup` and `/signin`. The auth service stores users in the
+`auth` schema with Argon2id password hashes and issues signed JWT access tokens.
+
+- `AUTH_SECRET_KEY` signs tokens. Set a unique value of at least 32 bytes outside local
+  development; the built-in default is for development only.
+- `AUTH_TOKEN_TTL_MINUTES` controls token lifetime (default 60).
+- Passwords must be at least 8 characters.
+
 ## Migrations
 
-Each service has its own Alembic configuration under `api/migrations/<service>/`. Run
-migrations for a service with:
+Each service has its own Alembic configuration under `api/migrations/<service>/` and its
+own version table. Run migrations for a service with:
 
 ```bash
 make migrate-up SERVICE=project_service
+make migrate-up SERVICE=auth_service
 ```
 
 Set `DATABASE_URL` to override the database URL from `alembic.ini`.

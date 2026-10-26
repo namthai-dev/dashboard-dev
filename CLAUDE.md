@@ -44,6 +44,7 @@ Use compatible stable versions of all dependencies. Add Python packages with
 asic-dashboard/
 ├── api/
 │   ├── services/
+│   │   ├── auth_service/
 │   │   ├── project_service/
 │   │   ├── rtl_service/
 │   │   ├── dv_service/

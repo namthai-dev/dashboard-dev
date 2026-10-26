@@ -1,0 +1,21 @@
+from fastapi import FastAPI
+
+from services.auth_service.interfaces.http.router import router as auth_router
+from services.project_service.interfaces.http.router import router as project_router
+
+
+def create_app() -> FastAPI:
+    """Build the API application hosting every service's HTTP routes."""
+    app = FastAPI(title="ASIC Design Flow Dashboard API", version="0.1.0")
+    app.include_router(project_router)
+    app.include_router(auth_router)
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        """Report service liveness."""
+        return {"status": "ok"}
+
+    return app
+
+
+app = create_app()

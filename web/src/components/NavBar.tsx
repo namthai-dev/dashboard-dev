@@ -1,6 +1,11 @@
+import { Link } from "react-router-dom";
+
+import { useAuth } from "../stores/auth";
 import { Logo } from "./Logo";
 
 export function NavBar() {
+  const { user, signOut } = useAuth();
+
   return (
     <header className="nav">
       <div className="container nav__inner">
@@ -8,9 +13,27 @@ export function NavBar() {
         <nav className="nav__links" aria-label="Primary">
           <a href="#flow">Flow</a>
           <a href="#features">Features</a>
-          <a className="button button--primary button--small" href="#flow">
-            Get started
-          </a>
+          {user ? (
+            <>
+              <span className="nav__user" title={user.email}>
+                {user.email}
+              </span>
+              <button
+                className="button button--ghost button--small"
+                type="button"
+                onClick={signOut}
+              >
+                Sign out
+              </button>
+            </>
+          ) : (
+            <>
+              <Link to="/signin">Sign in</Link>
+              <Link className="button button--primary button--small" to="/signup">
+                Get started
+              </Link>
+            </>
+          )}
         </nav>
       </div>
     </header>
