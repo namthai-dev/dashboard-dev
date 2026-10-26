@@ -60,13 +60,41 @@ make status
 
 The API hosts every service on port 8000:
 
-| Method | Path                    | Service | Description                          |
-| ------ | ----------------------- | ------- | ------------------------------------ |
-| GET    | `/health`               | all     | Liveness probe                       |
-| GET    | `/api/v1/hello`         | project | Greeting for the home page           |
-| POST   | `/api/v1/auth/register` | auth    | Create an account and return a token |
-| POST   | `/api/v1/auth/login`    | auth    | Exchange credentials for a token     |
-| GET    | `/api/v1/auth/me`       | auth    | Return the signed-in user            |
+Every endpoint except `/health` lives under `/api/v1` and requires
+`Authorization: Bearer <jwt>`.
+
+| Method | Path                                       | Service  | Description                              |
+| ------ | ------------------------------------------ | -------- | ---------------------------------------- |
+| GET    | `/health`                                  | all      | Liveness probe                           |
+| GET    | `/api/v1/hello`                            | project  | Greeting for the home page               |
+| POST   | `/api/v1/auth/register`                    | auth     | Create an account and return a token     |
+| POST   | `/api/v1/auth/login`                       | auth     | Exchange credentials for a token         |
+| GET    | `/api/v1/auth/me`                          | auth     | Return the signed-in user                |
+| GET    | `/api/v1/auth/users/lookup`                | auth     | Return the user with the exact email     |
+| GET    | `/api/v1/auth/users`                       | auth     | Return the requested users by id         |
+| GET    | `/api/v1/auth/users/{user_id}`             | auth     | Return the user with the id              |
+| POST   | `/api/v1/projects`                         | project  | Create a project                         |
+| GET    | `/api/v1/projects`                         | project  | List projects newest-first               |
+| GET    | `/api/v1/projects/{project_id}`            | project  | Return a project                         |
+| POST   | `/api/v1/projects/{project_id}/modules`    | rtl      | Register a module                        |
+| GET    | `/api/v1/projects/{project_id}/modules`    | rtl      | List a project's modules                 |
+| GET    | `/api/v1/modules/{module_id}`              | rtl      | Return a module                          |
+| PATCH  | `/api/v1/modules/{module_id}`              | rtl      | Update a module                          |
+| POST   | `/api/v1/modules/{module_id}/revisions`    | rtl      | Record a revision                        |
+| GET    | `/api/v1/modules/{module_id}/revisions`    | rtl      | List a module's revisions                |
+| GET    | `/api/v1/revisions`                        | rtl      | Return revisions by id                   |
+| GET    | `/api/v1/revisions/{revision_id}`          | rtl      | Return a revision                        |
+| POST   | `/api/v1/revisions/{revision_id}/seal`     | rtl      | Seal a revision                          |
+| POST   | `/api/v1/revisions/{revision_id}/artifacts` | rtl      | Upload an artifact                       |
+| GET    | `/api/v1/revisions/{revision_id}/artifacts` | rtl      | List a revision's artifacts              |
+| GET    | `/api/v1/artifacts/{artifact_id}/download` | rtl      | Download an artifact                     |
+| POST   | `/api/v1/handoffs`                         | workflow | Create a draft handoff                   |
+| GET    | `/api/v1/handoffs`                         | workflow | List handoffs (inbox, sent, or all)      |
+| GET    | `/api/v1/handoffs/{handoff_id}`            | workflow | Return a handoff and its events          |
+| POST   | `/api/v1/handoffs/{handoff_id}/submit`     | workflow | Submit a draft handoff                   |
+| POST   | `/api/v1/handoffs/{handoff_id}/accept`     | workflow | Accept a submitted handoff               |
+| POST   | `/api/v1/handoffs/{handoff_id}/reject`     | workflow | Reject a submitted handoff               |
+| POST   | `/api/v1/handoffs/{handoff_id}/cancel`     | workflow | Cancel a draft or submitted handoff      |
 
 ## Project structure
 
@@ -75,7 +103,9 @@ The API hosts every service on port 8000:
 │   ├── main.py                # hosts every service's routes
 │   ├── services/
 │   │   ├── auth_service/
-│   │   └── project_service/
+│   │   ├── project_service/
+│   │   ├── rtl_service/       # modules, revisions, artifacts (MinIO)
+│   │   └── workflow_service/  # handoffs between teams
 │   │       ├── domains/       # Entities, value objects, domain rules
 │   │       ├── apps/          # Use cases
 │   │       ├── infras/        # Database, messaging, storage adapters
@@ -83,7 +113,10 @@ The API hosts every service on port 8000:
 │   │       ├── bootstrap.py
 │   │       └── main.py
 │   ├── migrations/
-│   │   └── project_service/   # Independent Alembic environment per service
+│   │   ├── auth_service/      # Independent Alembic environment per service
+│   │   ├── project_service/
+│   │   ├── rtl_service/
+│   │   └── workflow_service/
 │   └── tests/
 ├── web/
 │   └── src/
@@ -98,18 +131,48 @@ The API hosts every service on port 8000:
 └── Makefile
 ```
 
-Each service owns its data and its migration history. Services communicate through APIs
-and asynchronous events; long-running EDA jobs run in background workers.
+Every service uses the same layout. Each service owns its data and its migration
+history. Services communicate through APIs and asynchronous events; long-running EDA jobs
+run in background workers.
 
 ## Authentication
 
 Sign up and sign in from `/signup` and `/signin`. The auth service stores users in the
 `auth` schema with Argon2id password hashes and issues signed JWT access tokens.
 
-- `AUTH_SECRET_KEY` signs tokens. Set a unique value of at least 32 bytes outside local
-  development; the built-in default is for development only.
+Every service validates the same JWT contract: HS256, `sub` set to the user UUID string,
+and a required `exp` claim. The secret comes from `AUTH_SECRET_KEY`, which is shared by
+all services and must be identical everywhere they run.
+
+- `AUTH_SECRET_KEY` signs and verifies tokens. Set a unique value of at least 32 bytes
+  outside local development; the built-in default is for development only.
 - `AUTH_TOKEN_TTL_MINUTES` controls token lifetime (default 60).
 - Passwords must be at least 8 characters.
+
+The auth service exposes user lookups (`/api/v1/auth/users`,
+`/api/v1/auth/users/lookup`, and `/api/v1/auth/users/{user_id}`) so other services can
+resolve user IDs to emails without reading the `auth` schema.
+
+## Artifacts
+
+The RTL service stores revision artifacts in MinIO. Configure it with:
+
+- `MINIO_ENDPOINT` (default `localhost:9000`)
+- `MINIO_ACCESS_KEY` (default `asic`)
+- `MINIO_SECRET_KEY` (default `asic-secret`)
+- `MINIO_BUCKET` (default `asic-artifacts`)
+- `MINIO_SECURE` (default `false`)
+- `MAX_ARTIFACT_BYTES` (default `104857600`, 100 MiB)
+
+Object keys are generated by the server and never exposed; downloads stream through
+`/api/v1/artifacts/{artifact_id}/download`.
+
+## Cross-service references
+
+Services reference each other's records by opaque UUIDs. A project, module, revision, or
+user ID is never joined across schemas: the owning service validates it through its own
+API or lookups, and no foreign keys span schemas. Handoff notifications are deferred;
+teams poll the handoff endpoints until notifications are implemented.
 
 ## Migrations
 
@@ -117,8 +180,10 @@ Each service has its own Alembic configuration under `api/migrations/<service>/`
 own version table. Run migrations for a service with:
 
 ```bash
-make migrate-up SERVICE=project_service
 make migrate-up SERVICE=auth_service
+make migrate-up SERVICE=project_service
+make migrate-up SERVICE=rtl_service
+make migrate-up SERVICE=workflow_service
 ```
 
 Set `DATABASE_URL` to override the database URL from `alembic.ini`.
