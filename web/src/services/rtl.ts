@@ -1,4 +1,3 @@
-import { getAccessToken } from "../lib/sessionToken";
 import type {
   Artifact,
   CreateModuleInput,
@@ -9,7 +8,7 @@ import type {
   RevisionSummary,
   UpdateModuleInput,
 } from "../types";
-import { ApiError, request } from "./http";
+import { request, requestBlob } from "./http";
 
 export function listModules(projectId: string): Promise<ModuleSummary[]> {
   return request<ModuleSummary[]>(`/projects/${projectId}/modules`);
@@ -93,39 +92,7 @@ export async function downloadArtifact(
   artifactId: string,
   filename: string,
 ): Promise<void> {
-  const token = getAccessToken();
-  const headers: Record<string, string> = {};
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(`/api/v1/artifacts/${artifactId}/download`, {
-      headers,
-    });
-  } catch (cause) {
-    if (cause instanceof TypeError) {
-      throw new ApiError(
-        0,
-        "Cannot reach the server. Check your connection and try again.",
-      );
-    }
-    throw cause;
-  }
-
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as {
-      detail?: unknown;
-    } | null;
-    const message =
-      typeof body?.detail === "string"
-        ? body.detail
-        : `Request failed with status ${response.status}`;
-    throw new ApiError(response.status, message);
-  }
-
-  const blob = await response.blob();
+  const blob = await requestBlob(`/artifacts/${artifactId}/download`);
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

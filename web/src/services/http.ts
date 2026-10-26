@@ -65,10 +65,10 @@ async function readErrorMessage(response: Response): Promise<string> {
   );
 }
 
-export async function request<T>(
+async function send(
   path: string,
   options: RequestOptions = {},
-): Promise<T> {
+): Promise<Response> {
   const { method = "GET", json, form, auth = "required", signal } = options;
   const headers: Record<string, string> = {};
 
@@ -113,5 +113,20 @@ export async function request<T>(
     throw new ApiError(response.status, message);
   }
 
+  return response;
+}
+
+export async function request<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const response = await send(path, options);
+
   return (await response.json()) as T;
+}
+
+export async function requestBlob(path: string): Promise<Blob> {
+  const response = await send(path);
+
+  return response.blob();
 }
