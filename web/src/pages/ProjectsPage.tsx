@@ -7,18 +7,11 @@ import { ErrorState } from "../components/ErrorState";
 import { LoadingState } from "../components/LoadingState";
 import { PageHeader } from "../components/PageHeader";
 import { useApiQuery } from "../hooks/useApiQuery";
+import { formatDate } from "../lib/format";
 import { createProject, listProjects } from "../services/projects";
 
 const NAME_MAX_LENGTH = 200;
 const DESCRIPTION_MAX_LENGTH = 2000;
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 export function ProjectsPage() {
   const { data, error, loading, reload } = useApiQuery(listProjects, []);

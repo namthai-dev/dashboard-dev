@@ -6,6 +6,7 @@ import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { LoadingState } from "../components/LoadingState";
 import { PageHeader } from "../components/PageHeader";
+import { StatusBadge } from "../components/StatusBadge";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { ApiError } from "../services/http";
 import { getProject } from "../services/projects";
@@ -146,17 +147,15 @@ export function ProjectDetailPage() {
             {modules.map((module) => (
               <li className="module-card" key={module.id}>
                 <div className="module-card__main">
-                  <h3 className="module-card__name">{module.name}</h3>
+                  <h3 className="module-card__name">
+                    <Link to={`/modules/${module.id}`}>{module.name}</Link>
+                  </h3>
                   <p className="module-card__description">
                     {module.description ?? "No description"}
                   </p>
                 </div>
                 <div className="module-card__meta">
-                  <span
-                    className={`badge badge--${module.status.toLowerCase()}`}
-                  >
-                    {module.status}
-                  </span>
+                  <StatusBadge status={module.status} />
                   <span className="module-card__revisions">
                     {revisionLabel(module.revision_count)}
                   </span>

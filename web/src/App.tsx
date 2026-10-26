@@ -6,8 +6,10 @@ import { RequireAuth } from "./components/RequireAuth";
 import { AuthPage } from "./pages/AuthPage";
 import { HandoffsPage } from "./pages/HandoffsPage";
 import { HomePage } from "./pages/HomePage";
+import { ModuleDetailPage } from "./pages/ModuleDetailPage";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
+import { RevisionDetailPage } from "./pages/RevisionDetailPage";
 import { AuthProvider } from "./stores/auth";
 
 export function App() {
@@ -24,6 +26,11 @@ export function App() {
             <Route element={<AppShell />}>
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+              <Route path="/modules/:moduleId" element={<ModuleDetailPage />} />
+              <Route
+                path="/revisions/:revisionId"
+                element={<RevisionDetailPage />}
+              />
               <Route path="/handoffs" element={<HandoffsPage />} />
             </Route>
           </Route>
