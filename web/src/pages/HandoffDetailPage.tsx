@@ -33,6 +33,21 @@ const FORBIDDEN_MESSAGE =
 
 type ActionResult = "ok" | "conflict" | "error";
 
+async function fetchOptional<T>(
+  fetchOne: (id: string) => Promise<T>,
+  id: string,
+): Promise<T | null> {
+  try {
+    return await fetchOne(id);
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 404) {
+      return null;
+    }
+
+    throw cause;
+  }
+}
+
 export function HandoffDetailPage() {
   const { handoffId = "" } = useParams<{ handoffId: string }>();
   const { user } = useAuth();
@@ -48,9 +63,11 @@ export function HandoffDetailPage() {
       ];
       const [users, revision] = await Promise.all([
         getUsers([...new Set(userIds)]),
-        getRevision(handoff.revision_id),
+        fetchOptional(getRevision, handoff.revision_id),
       ]);
-      const project = await getProject(revision.project_id);
+      const project = revision
+        ? await fetchOptional(getProject, revision.project_id)
+        : null;
 
       return {
         handoff,
@@ -241,14 +258,22 @@ export function HandoffDetailPage() {
     <>
       <nav className="page__crumbs" aria-label="Breadcrumb">
         <Link to="/projects">Projects</Link>
-        <span aria-hidden="true">/</span>
-        <Link to={`/projects/${project.id}`}>{project.name}</Link>
-        <span aria-hidden="true">/</span>
-        <Link to={`/modules/${revision.module_id}`}>
-          {revision.module_name}
-        </Link>
-        <span aria-hidden="true">/</span>
-        <Link to={`/revisions/${revision.id}`}>{revision.commit_id}</Link>
+        {project && (
+          <>
+            <span aria-hidden="true">/</span>
+            <Link to={`/projects/${project.id}`}>{project.name}</Link>
+          </>
+        )}
+        {revision && (
+          <>
+            <span aria-hidden="true">/</span>
+            <Link to={`/modules/${revision.module_id}`}>
+              {revision.module_name}
+            </Link>
+            <span aria-hidden="true">/</span>
+            <Link to={`/revisions/${revision.id}`}>{revision.commit_id}</Link>
+          </>
+        )}
         <span aria-hidden="true">/</span>
         <span aria-current="page">Handoff</span>
       </nav>
@@ -350,10 +375,18 @@ export function HandoffDetailPage() {
           <div className="meta-list__item">
             <dt>Revision</dt>
             <dd>
-              <Link className="text-link" to={`/revisions/${revision.id}`}>
-                {revision.commit_id}
-              </Link>{" "}
-              <span className="meta-list__mono">{revision.module_name}</span>
+              {revision ? (
+                <>
+                  <Link className="text-link" to={`/revisions/${revision.id}`}>
+                    {revision.commit_id}
+                  </Link>{" "}
+                  <span className="meta-list__mono">
+                    {revision.module_name}
+                  </span>
+                </>
+              ) : (
+                "Revision unavailable"
+              )}
             </dd>
           </div>
           <div className="meta-list__item">
