@@ -6,6 +6,7 @@ import { RequireAuth } from "./components/RequireAuth";
 import { AuthPage } from "./pages/AuthPage";
 import { HandoffsPage } from "./pages/HandoffsPage";
 import { HomePage } from "./pages/HomePage";
+import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { AuthProvider } from "./stores/auth";
 
@@ -22,6 +23,7 @@ export function App() {
           <Route element={<RequireAuth />}>
             <Route element={<AppShell />}>
               <Route path="/projects" element={<ProjectsPage />} />
+              <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
               <Route path="/handoffs" element={<HandoffsPage />} />
             </Route>
           </Route>
