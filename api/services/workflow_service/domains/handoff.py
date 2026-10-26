@@ -3,7 +3,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from services.workflow_service.apps.errors import (
+from services.workflow_service.domains.errors import (
     CommentRequired,
     HandoffActorNotAllowed,
     InvalidHandoffTransition,
