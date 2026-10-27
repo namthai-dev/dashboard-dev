@@ -610,7 +610,7 @@ The API depends on this port through `get_job_queue`, so HTTP tests substitute a
   workspace directory. After the run, every `*.vcd` under the workspace (up to 5, at most
   `HDL_JOB_FSIZE_BYTES` each) is reported as a `VCD` artifact. If no VCD exists, the log
   gains a note explaining that the testbench needs `$dumpfile`/`$dumpvars`.
-- **YosysSynthesizer** — writes a script to `build/synth.ys`:
+- **YosysSynthesizer** — runs Yosys with an inline `-p` script:
   `read_verilog -sv <sources>; hierarchy -top <top>; synth -top <top>;
   write_json build/netlist.json`. Reports `build/netlist.json` as a `NETLIST` artifact.
 - **NetlistsvgRenderer** — `netlistsvg build/netlist.json -o build/schematic.svg`;
