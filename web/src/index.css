@@ -2256,6 +2256,37 @@ a {
   color: var(--muted);
 }
 
+.revision-actions__note {
+  margin: -1rem 0 1.5rem;
+  font-size: 0.875rem;
+}
+
+.revision-summary__mono {
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  font-size: 0.85rem;
+}
+
+.revision-manifest {
+  margin-bottom: 2.25rem;
+}
+
+.manifest-table__path {
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.manifest-table td:first-child {
+  min-width: 14rem;
+}
+
+.manifest-table__hash {
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 @media (max-width: 900px) {
   .workspace-layout {
     grid-template-columns: 1fr;
