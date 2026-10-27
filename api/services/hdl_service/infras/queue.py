@@ -9,6 +9,7 @@ from services.hdl_service.apps.ports import JobQueue
 from services.hdl_service.settings import HDL_QUEUE_NAME, REDIS_URL
 
 _QUEUE_FUNCTION = "run_hdl_job"
+_ABORT_TIMEOUT_SECONDS = 5.0
 
 
 class ArqJobQueue:
@@ -38,12 +39,18 @@ class ArqJobQueue:
             raise QueueUnavailable
 
     async def abort(self, job_id: UUID) -> bool:
-        """Abort a queued or running arq job, returning whether it was aborted."""
+        """Abort a queued or running arq job, returning whether it was aborted.
+
+        The wait for arq's cancellation acknowledgement is bounded so a lost
+        worker cannot pin the request (and its database session) forever.
+        """
         try:
             pool = await self._get_pool()
             return await ArqJob(
                 job_id=str(job_id), redis=pool, _queue_name=HDL_QUEUE_NAME
-            ).abort()
+            ).abort(timeout=_ABORT_TIMEOUT_SECONDS)
+        except TimeoutError:
+            return False
         except (OSError, RedisError) as error:
             raise QueueUnavailable from error
 

@@ -23,7 +23,6 @@ from services.hdl_service.apps.errors import (
     StorageFailure,
     TooManyFiles,
     TopModuleRequired,
-    WaveformTooLarge,
     WorkspaceNameConflict,
     WorkspaceNotFound,
     WorkspaceTooLarge,
@@ -766,11 +765,6 @@ async def get_artifact_waveform(
     except StorageFailure as error:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail="Storage unavailable"
-        ) from error
-    except WaveformTooLarge as error:
-        raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail="Waveform too large",
         ) from error
     except InvalidWaveform as error:
         raise HTTPException(
