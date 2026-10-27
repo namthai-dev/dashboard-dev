@@ -30,6 +30,30 @@ def iverilog_dir(tmp_path, monkeypatch, *, compile_body, vvp_body=None):
     monkeypatch.setenv("PATH", f"{bindir}:{tmp_path}")
 
 
+def netlistsvg_dir(tmp_path, monkeypatch, *, body, version="1.0.2"):
+    """Install a fake netlistsvg and npm, mirroring the real image's behaviour.
+
+    The real ``netlistsvg --version`` exits 1 and prints usage; the version is
+    read from ``npm ls -g --depth=0 netlistsvg --json`` instead.
+    """
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    fake_tool(
+        bindir,
+        "netlistsvg",
+        'if [ "$1" = "--version" ]; then echo "Usage: netlistsvg"; exit 1; fi\n'
+        + body,
+    )
+    fake_tool(
+        bindir,
+        "npm",
+        f'echo \'{{"dependencies":{{"netlistsvg":{{"version":"{version}"}}}}}}\'\n'
+        "exit 0\n",
+    )
+    monkeypatch.setenv("PATH", f"{bindir}:{tmp_path}")
+    return bindir
+
+
 @pytest.mark.asyncio
 async def test_icarus_compile_command(tmp_path, monkeypatch):
     iverilog_dir(
@@ -273,16 +297,11 @@ async def test_yosys_requires_a_top_module(tmp_path):
 
 @pytest.mark.asyncio
 async def test_netlistsvg_render(tmp_path, monkeypatch):
-    bindir = tmp_path / "bin"
-    bindir.mkdir()
-    fake_tool(
-        bindir,
-        "netlistsvg",
-        'if [ "$1" = "--version" ]; then echo "1.0.2"; exit 0; fi\n'
-        'echo "<svg/>" > build/schematic.svg\n'
-        "exit 0\n",
+    netlistsvg_dir(
+        tmp_path,
+        monkeypatch,
+        body='echo "<svg/>" > build/schematic.svg\nexit 0\n',
     )
-    monkeypatch.setenv("PATH", f"{bindir}:{tmp_path}")
     (tmp_path / "build").mkdir()
     (tmp_path / "build/netlist.json").write_text("{}")
 
@@ -303,16 +322,11 @@ async def test_netlistsvg_render(tmp_path, monkeypatch):
 async def test_netlistsvg_failure_returns_exit_code_without_schematic(
     tmp_path, monkeypatch
 ):
-    bindir = tmp_path / "bin"
-    bindir.mkdir()
-    fake_tool(
-        bindir,
-        "netlistsvg",
-        'if [ "$1" = "--version" ]; then echo "1.0.2"; exit 0; fi\n'
-        'echo "netlistsvg: cannot parse netlist" >&2\n'
-        "exit 4\n",
+    netlistsvg_dir(
+        tmp_path,
+        monkeypatch,
+        body='echo "netlistsvg: cannot parse netlist" >&2\nexit 4\n',
     )
-    monkeypatch.setenv("PATH", f"{bindir}:{tmp_path}")
     (tmp_path / "build").mkdir()
     (tmp_path / "build/netlist.json").write_text("{}")
 
@@ -325,16 +339,9 @@ async def test_netlistsvg_failure_returns_exit_code_without_schematic(
 
 @pytest.mark.asyncio
 async def test_netlistsvg_reports_schematic_only_when_file_exists(tmp_path, monkeypatch):
-    bindir = tmp_path / "bin"
-    bindir.mkdir()
-    fake_tool(
-        bindir,
-        "netlistsvg",
-        'if [ "$1" = "--version" ]; then echo "1.0.2"; exit 0; fi\n'
-        'echo "rendered nothing"\n'
-        "exit 0\n",
+    netlistsvg_dir(
+        tmp_path, monkeypatch, body='echo "rendered nothing"\nexit 0\n'
     )
-    monkeypatch.setenv("PATH", f"{bindir}:{tmp_path}")
     (tmp_path / "build").mkdir()
     (tmp_path / "build/netlist.json").write_text("{}")
 
@@ -345,19 +352,16 @@ async def test_netlistsvg_reports_schematic_only_when_file_exists(tmp_path, monk
 
 
 @pytest.mark.asyncio
-async def test_netlistsvg_version_falls_back_to_unknown_on_nonzero_exit(
+async def test_netlistsvg_version_falls_back_to_unknown_on_unparsable_output(
     tmp_path, monkeypatch
 ):
-    bindir = tmp_path / "bin"
-    bindir.mkdir()
-    fake_tool(
-        bindir,
-        "netlistsvg",
-        'if [ "$1" = "--version" ]; then echo "not a version"; exit 1; fi\n'
-        'echo "<svg/>" > build/schematic.svg\n'
-        "exit 0\n",
+    bindir = netlistsvg_dir(
+        tmp_path,
+        monkeypatch,
+        body='echo "<svg/>" > build/schematic.svg\nexit 0\n',
     )
-    monkeypatch.setenv("PATH", f"{bindir}:{tmp_path}")
+    # npm reports packages without a version field or prints a usage line.
+    fake_tool(bindir, "npm", 'echo "not json"\nexit 0\n')
     (tmp_path / "build").mkdir()
     (tmp_path / "build/netlist.json").write_text("{}")
 
@@ -419,14 +423,21 @@ async def test_netlistsvg_version_probe_uses_managed_runner(tmp_path, monkeypatc
 
     async def probe(args, cwd, log_path, limits):
         calls.append((args, cwd, log_path, limits.timeout_seconds))
-        log_path.write_text("1.0.2\n")
+        log_path.write_text(
+            '{"dependencies": {"netlistsvg": {"version": "1.0.2"}}}\n'
+        )
         return 0
 
     monkeypatch.setattr(netlistsvg, "run_tool", probe)
 
     assert await netlistsvg._tool_version(tmp_path, LIMITS) == "1.0.2"
     assert calls == [
-        (["netlistsvg", "--version"], tmp_path, tmp_path / "version.log", 5)
+        (
+            ["npm", "ls", "-g", "--depth=0", "netlistsvg", "--json"],
+            tmp_path,
+            tmp_path / "version.log",
+            5,
+        )
     ]
     assert not (tmp_path / "version.log").exists()
 

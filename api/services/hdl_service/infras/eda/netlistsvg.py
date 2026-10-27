@@ -1,4 +1,5 @@
 import dataclasses
+import json
 import shlex
 from pathlib import Path
 
@@ -16,6 +17,9 @@ TOOL_NAME = "netlistsvg"
 _SCHEMATIC_PATH = "build/schematic.svg"
 _VERSION_LOG_NAME = "version.log"
 _VERSION_TIMEOUT_SECONDS = 5
+# netlistsvg has no working `--version` flag, so the installed package version
+# is read from npm's global dependency tree instead.
+_VERSION_ARGS = ["npm", "ls", "-g", "--depth=0", "netlistsvg", "--json"]
 # Node reserves close to 1 GiB of virtual address space at startup, so the
 # generic address-space budget aborts netlistsvg before it can render.
 _RENDER_MEMORY_BYTES = 2 * 1024**3
@@ -29,9 +33,10 @@ def _runtime_limits(limits: JobLimits) -> JobLimits:
 
 
 async def _tool_version(workdir: Path, limits: JobLimits) -> str:
-    """Return netlistsvg's first non-empty version line, or ``"unknown"``.
+    """Return the installed netlistsvg version, or ``"unknown"``.
 
-    A nonzero probe exit, a timeout, or a missing executable all yield
+    The version comes from npm's global dependency tree. A nonzero probe exit,
+    unparsable output, a timeout, or a missing executable all yield
     ``"unknown"``; ``CancelledError`` is not swallowed.
     """
     probe_limits = dataclasses.replace(
@@ -39,14 +44,12 @@ async def _tool_version(workdir: Path, limits: JobLimits) -> str:
     )
     log_path = workdir / _VERSION_LOG_NAME
     try:
-        exit_code = await run_tool(
-            ["netlistsvg", "--version"], workdir, log_path, probe_limits
+        await run_tool(_VERSION_ARGS, workdir, log_path, probe_limits)
+        listing = json.loads(
+            log_path.read_text(encoding="utf-8", errors="replace")
         )
-        if exit_code != 0:
-            return "unknown"
-        lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
-        return next((line.strip() for line in lines if line.strip()), "unknown")
-    except (ToolTimeout, OSError):
+        return listing["dependencies"]["netlistsvg"]["version"]
+    except (ToolTimeout, OSError, ValueError, KeyError, TypeError):
         return "unknown"
     finally:
         log_path.unlink(missing_ok=True)
