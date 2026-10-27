@@ -123,6 +123,7 @@ export function WorkspacePage() {
   const [deleteTarget, setDeleteTarget] = useState<WorkspaceFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [pendingFile, setPendingFile] = useState<WorkspaceFile | null>(null);
 
   const [draft, setDraft] = useState<FileDraft | null>(null);
   const [savingFileIds, setSavingFileIds] = useState<ReadonlySet<string>>(
@@ -133,6 +134,7 @@ export function WorkspacePage() {
   const [fileError, setFileError] = useState<string | null>(null);
   const selectedFileIdRef = useRef(selectedFileId);
   selectedFileIdRef.current = selectedFileId;
+  const resetDraftRef = useRef(false);
 
   useEffect(() => {
     const file = fileQuery.data;
@@ -140,12 +142,22 @@ export function WorkspacePage() {
       return;
     }
 
-    setDraft({
-      fileId: file.id,
-      content: file.content,
-      savedContent: file.content,
-      version: file.version,
-    });
+    // A background refresh must not throw away edits to the open file; only a
+    // switch to another file, an explicit reload, or a save replaces the draft.
+    const resetRequested = resetDraftRef.current;
+    resetDraftRef.current = false;
+    setDraft((current) =>
+      !resetRequested &&
+      current?.fileId === file.id &&
+      current.content !== current.savedContent
+        ? current
+        : {
+            fileId: file.id,
+            content: file.content,
+            savedContent: file.content,
+            version: file.version,
+          },
+    );
     setConflict(false);
   }, [fileQuery.data]);
 
@@ -267,16 +279,37 @@ export function WorkspacePage() {
     }
   }
 
-  function selectFile(file: WorkspaceFile) {
+  function applySelection(fileId: string | null) {
     const params = new URLSearchParams(searchParams);
-    params.set("file", file.id);
+    if (fileId) {
+      params.set("file", fileId);
+    } else {
+      params.delete("file");
+    }
     setSearchParams(params, { replace: true });
   }
 
+  function selectFile(file: WorkspaceFile) {
+    if (file.id === selectedFileId) {
+      return;
+    }
+    if (dirty) {
+      setPendingFile(file);
+      return;
+    }
+    applySelection(file.id);
+  }
+
+  function confirmDiscardAndSelect() {
+    if (!pendingFile) {
+      return;
+    }
+    applySelection(pendingFile.id);
+    setPendingFile(null);
+  }
+
   function clearFileSelection() {
-    const params = new URLSearchParams(searchParams);
-    params.delete("file");
-    setSearchParams(params, { replace: true });
+    applySelection(null);
   }
 
   function handleCreateInDirectory(parentPath: string) {
@@ -416,6 +449,7 @@ export function WorkspacePage() {
   }
 
   function handleReloadFile() {
+    resetDraftRef.current = true;
     setConflict(false);
     setFileError(null);
     setFileMessage(null);
@@ -864,6 +898,19 @@ export function WorkspacePage() {
         </nav>
         {tab === "revisions" ? revisionsContent : jobsContent}
       </section>
+
+      <ConfirmDialog
+        open={pendingFile !== null}
+        title="Discard unsaved changes?"
+        description={
+          pendingFile
+            ? `You have unsaved changes to this file. Opening ${pendingFile.path} discards them.`
+            : undefined
+        }
+        confirmLabel="Discard"
+        onConfirm={confirmDiscardAndSelect}
+        onCancel={() => setPendingFile(null)}
+      />
 
       <ConfirmDialog
         open={deleteTarget !== null}
