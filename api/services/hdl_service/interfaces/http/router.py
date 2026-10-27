@@ -1,4 +1,5 @@
 from typing import Annotated, BinaryIO
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -425,11 +426,24 @@ async def delete_file(
         ) from error
 
 
+def _content_disposition(filename: str) -> str:
+    """Build a Latin-1-safe Content-Disposition with an RFC 5987 UTF-8 filename."""
+    fallback = filename.encode("ascii", "ignore").decode()
+    fallback = (
+        fallback.replace('"', "").replace("\r", "").replace("\n", "").strip()
+        or "artifact"
+    )
+    return (
+        f'attachment; filename="{fallback}"; '
+        f"filename*=UTF-8''{quote(filename, safe='')}"
+    )
+
+
 def _zip_response(archive: BinaryIO, filename: str) -> StreamingResponse:
     return StreamingResponse(
         archive,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": _content_disposition(filename)},
     )
 
 
@@ -718,9 +732,7 @@ async def download_artifact(
         stream,
         media_type=artifact.content_type,
         headers={
-            "Content-Disposition": (
-                f'attachment; filename="{artifact.filename}"'
-            )
+            "Content-Disposition": _content_disposition(artifact.filename)
         },
     )
 

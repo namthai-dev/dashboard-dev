@@ -358,8 +358,73 @@ def test_download_artifact_streams_stored_content(client, repository, storage):
     assert response.content == b"compile output"
     assert response.headers["content-type"].startswith("text/plain")
     assert response.headers["content-disposition"] == (
-        'attachment; filename="run.log"'
+        "attachment; filename=\"run.log\"; filename*=UTF-8''run.log"
     )
+
+
+def _disposition_parameters(header: str) -> list[str]:
+    """Split a Content-Disposition header into parameters, honouring quotes."""
+    parts: list[str] = []
+    current: list[str] = []
+    in_quotes = False
+    for char in header:
+        if char == '"':
+            in_quotes = not in_quotes
+            current.append(char)
+        elif char == ";" and not in_quotes:
+            parts.append("".join(current).strip())
+            current = []
+        else:
+            current.append(char)
+    parts.append("".join(current).strip())
+    return parts
+
+
+def test_download_artifact_with_non_ascii_filename_is_rfc5987_encoded(
+    client, repository, storage
+):
+    artifact_id = seed_artifact(
+        repository, storage, kind="LOG", data=b"output", filename="设计.log"
+    )
+
+    response = client.get(
+        f"/api/v1/job-artifacts/{artifact_id}/download", headers=auth_headers()
+    )
+
+    assert response.status_code == 200
+    assert response.content == b"output"
+    disposition = response.headers["content-disposition"]
+    assert "filename*=UTF-8''" in disposition
+    assert "%E8%AE%BE%E8%AE%A1.log" in disposition
+    disposition.encode("latin-1")
+
+
+def test_download_artifact_sanitizes_header_injection(
+    client, repository, storage
+):
+    artifact_id = seed_artifact(
+        repository,
+        storage,
+        kind="LOG",
+        data=b"payload",
+        filename='report";filename="evil.html\n',
+    )
+
+    response = client.get(
+        f"/api/v1/job-artifacts/{artifact_id}/download", headers=auth_headers()
+    )
+
+    assert response.status_code == 200
+    disposition = response.headers["content-disposition"]
+    parameters = _disposition_parameters(disposition)
+    names = [item.split("=", 1)[0] for item in parameters]
+    assert names == ["attachment", "filename", "filename*"]
+    fallback = parameters[1].removeprefix("filename=")
+    assert fallback.startswith('"') and fallback.endswith('"')
+    assert '"' not in fallback[1:-1]
+    assert "\r" not in disposition
+    assert "\n" not in disposition
+    disposition.encode("latin-1")
 
 
 def test_download_missing_artifact_is_404(client):
