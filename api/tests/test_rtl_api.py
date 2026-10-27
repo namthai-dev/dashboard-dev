@@ -410,3 +410,23 @@ def test_token_minted_by_auth_service_is_accepted(client) -> None:
     )
 
     assert response.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"exp": datetime.now(UTC) + timedelta(minutes=5)},
+        {"sub": "not-a-uuid", "exp": datetime.now(UTC) + timedelta(minutes=5)},
+        {"sub": 123, "exp": datetime.now(UTC) + timedelta(minutes=5)},
+    ],
+    ids=["missing-sub", "malformed-sub", "numeric-sub"],
+)
+def test_rtl_rejects_tokens_with_invalid_subject(client, payload) -> None:
+    token = jwt.encode(payload, AUTH_SECRET_KEY, algorithm=AUTH_ALGORITHM)
+
+    response = client.get(
+        f"/api/v1/modules/{uuid4()}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 401

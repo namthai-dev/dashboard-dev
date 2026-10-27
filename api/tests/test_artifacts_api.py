@@ -1,4 +1,5 @@
 import hashlib
+import io
 from uuid import uuid4
 
 import pytest
@@ -192,7 +193,59 @@ def test_download_streams_the_stored_bytes(
     assert response.status_code == 200
     assert response.content == b"hello"
     assert response.headers["content-type"] == "application/zip"
-    assert response.headers["content-disposition"] == 'attachment; filename="design.zip"'
+    assert response.headers["content-disposition"] == (
+        "attachment; filename=\"design.zip\"; filename*=UTF-8''design.zip"
+    )
+
+
+def test_download_unicode_filename_is_rfc5987_encoded(
+    client, headers, fake_repository
+) -> None:
+    revision_id = fake_repository.seed_open_revision()
+    uploaded = client.post(
+        upload_url(revision_id),
+        files={"file": ("设计.zip", b"zipped", "application/zip")},
+        headers=headers,
+    )
+    assert uploaded.status_code == 201
+    artifact_id = uploaded.json()["id"]
+
+    response = client.get(download_url(artifact_id), headers=headers)
+
+    assert response.status_code == 200
+    assert response.content == b"zipped"
+    disposition = response.headers["content-disposition"]
+    assert 'filename="' in disposition
+    assert "filename*=UTF-8''" in disposition
+    assert "%E8%AE%BE%E8%AE%A1.zip" in disposition
+    disposition.encode("latin-1")
+
+
+class FailingStream(io.BytesIO):
+    """Stream that yields its content once, then raises on the next read."""
+
+    def __init__(self, data: bytes) -> None:
+        super().__init__(data)
+        self.reads = 0
+
+    def read(self, size: int = -1) -> bytes:
+        self.reads += 1
+        if self.reads > 1:
+            raise OSError("read failed")
+        return super().read(size)
+
+
+def test_download_closes_stream_when_read_fails(
+    client, headers, fake_repository, fake_storage
+) -> None:
+    artifact = fake_repository.seed_ready_artifact(b"hello")
+    stream = FailingStream(b"hello")
+    fake_storage.open = lambda key: stream
+
+    with pytest.raises(OSError):
+        client.get(download_url(artifact.id), headers=headers)
+
+    assert stream.closed
 
 
 def test_download_unknown_artifact_is_404(client, headers) -> None:

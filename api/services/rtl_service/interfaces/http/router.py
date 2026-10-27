@@ -1,8 +1,8 @@
 from typing import Annotated, BinaryIO
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
-from starlette.background import BackgroundTask
 from starlette.concurrency import iterate_in_threadpool
 from starlette.responses import StreamingResponse
 
@@ -79,6 +79,19 @@ def close_stream(stream: BinaryIO) -> None:
     release_conn = getattr(stream, "release_conn", None)
     if release_conn is not None:
         release_conn()
+
+
+def _content_disposition(filename: str) -> str:
+    """Build a Latin-1-safe Content-Disposition with an RFC 5987 UTF-8 filename."""
+    fallback = filename.encode("ascii", "ignore").decode()
+    fallback = (
+        fallback.replace('"', "").replace("\r", "").replace("\n", "").strip()
+        or "artifact"
+    )
+    return (
+        f'attachment; filename="{fallback}"; '
+        f"filename*=UTF-8''{quote(filename, safe='')}"
+    )
 
 
 @router.post(
@@ -392,16 +405,20 @@ async def download_artifact(
             detail="Artifact storage failed",
         ) from error
 
-    safe_name = (
-        artifact.filename.replace('"', "").replace("\r", "").replace("\n", "")
-        or "artifact"
-    )
+    async def body():
+        try:
+            async for chunk in iterate_in_threadpool(
+                iter(lambda: stream.read(65536), b"")
+            ):
+                yield chunk
+        finally:
+            close_stream(stream)
+
     return StreamingResponse(
-        iterate_in_threadpool(iter(lambda: stream.read(65536), b"")),
+        body(),
         media_type=artifact.content_type,
         headers={
-            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "Content-Disposition": _content_disposition(artifact.filename),
             "Content-Length": str(artifact.size_bytes),
         },
-        background=BackgroundTask(close_stream, stream),
     )

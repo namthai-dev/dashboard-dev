@@ -150,3 +150,22 @@ def test_projects_reject_expired_token(client) -> None:
     )
 
     assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"exp": datetime.now(UTC) + timedelta(minutes=5)},
+        {"sub": "not-a-uuid", "exp": datetime.now(UTC) + timedelta(minutes=5)},
+        {"sub": 123, "exp": datetime.now(UTC) + timedelta(minutes=5)},
+    ],
+    ids=["missing-sub", "malformed-sub", "numeric-sub"],
+)
+def test_projects_reject_tokens_with_invalid_subject(client, payload) -> None:
+    token = jwt.encode(payload, AUTH_SECRET_KEY, algorithm=AUTH_ALGORITHM)
+
+    response = client.get(
+        "/api/v1/projects", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 401

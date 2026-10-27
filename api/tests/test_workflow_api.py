@@ -90,14 +90,13 @@ class FakeHandoffRepository:
         updated = replace(
             handoff,
             status=result.to_status,
+            version=handoff.version + 1,
             updated_at=now,
             submitted_at=now if result.submitted else handoff.submitted_at,
             decided_at=now if result.decided else handoff.decided_at,
         )
         self.handoffs[handoff_id] = updated
-        sequence = (
-            max(event.sequence for event in self.events_by_handoff[handoff_id]) + 1
-        )
+        sequence = updated.version
         self.events_by_handoff[handoff_id].append(
             HandoffEvent(
                 id=uuid4(),
@@ -393,6 +392,80 @@ def test_events_ordered_by_sequence(client, headers) -> None:
     assert len(submitted.json()["events"]) == 2
 
 
+def test_create_submit_accept_versions_timestamps_and_sequences(client, headers) -> None:
+    created = create_handoff(client, headers)
+    assert created["version"] == 1
+    assert created["submitted_at"] is None
+    assert created["decided_at"] is None
+    assert [event["sequence"] for event in created["events"]] == [1]
+    assert created["events"][0]["event_type"] == "CREATED"
+
+    submitted = client.post(
+        f"/api/v1/handoffs/{created['id']}/submit", headers=headers
+    ).json()
+    assert submitted["version"] == 2
+    assert submitted["submitted_at"] is not None
+    assert submitted["decided_at"] is None
+    assert [event["sequence"] for event in submitted["events"]] == [1, 2]
+    assert submitted["events"][-1]["event_type"] == "SUBMITTED"
+    assert submitted["updated_at"] != created["updated_at"]
+
+    accepted = client.post(
+        f"/api/v1/handoffs/{created['id']}/accept", headers=receiver_headers()
+    ).json()
+    assert accepted["version"] == 3
+    assert accepted["decided_at"] is not None
+    assert [event["sequence"] for event in accepted["events"]] == [1, 2, 3]
+    accepted_event = accepted["events"][-1]
+    assert accepted_event["event_type"] == "ACCEPTED"
+    assert accepted_event["from_status"] == "SUBMITTED"
+    assert accepted_event["to_status"] == "ACCEPTED"
+    assert accepted_event["actor_user_id"] == str(RECEIVER_ID)
+    assert accepted["updated_at"] != submitted["updated_at"]
+
+
+def test_reject_versions_timestamps_and_sequences(client, headers) -> None:
+    created = create_handoff(client, headers)
+    submitted = client.post(
+        f"/api/v1/handoffs/{created['id']}/submit", headers=headers
+    ).json()
+
+    rejected = client.post(
+        f"/api/v1/handoffs/{created['id']}/reject",
+        json={"comment": "needs work"},
+        headers=receiver_headers(),
+    ).json()
+
+    assert rejected["version"] == 3
+    assert rejected["decided_at"] is not None
+    assert [event["sequence"] for event in rejected["events"]] == [1, 2, 3]
+    rejected_event = rejected["events"][-1]
+    assert rejected_event["event_type"] == "REJECTED"
+    assert rejected_event["from_status"] == "SUBMITTED"
+    assert rejected_event["to_status"] == "REJECTED"
+    assert rejected_event["actor_user_id"] == str(RECEIVER_ID)
+    assert rejected_event["comment"] == "needs work"
+    assert rejected["updated_at"] != submitted["updated_at"]
+
+
+def test_cancel_draft_versions_timestamps_and_sequences(client, headers) -> None:
+    created = create_handoff(client, headers)
+
+    cancelled = client.post(
+        f"/api/v1/handoffs/{created['id']}/cancel", headers=headers
+    ).json()
+
+    assert cancelled["version"] == 2
+    assert cancelled["decided_at"] is not None
+    assert [event["sequence"] for event in cancelled["events"]] == [1, 2]
+    cancelled_event = cancelled["events"][-1]
+    assert cancelled_event["event_type"] == "CANCELLED"
+    assert cancelled_event["from_status"] == "DRAFT"
+    assert cancelled_event["to_status"] == "CANCELLED"
+    assert cancelled_event["actor_user_id"] == str(SUBMITTER_ID)
+    assert cancelled["updated_at"] != created["updated_at"]
+
+
 def test_lost_race_is_409(client, headers, fake_repository) -> None:
     handoff = create_handoff(client, headers)
     fake_repository.race = True
@@ -456,3 +529,22 @@ def test_token_minted_by_auth_service_is_accepted(client) -> None:
     )
 
     assert response.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"exp": datetime.now(UTC) + timedelta(minutes=5)},
+        {"sub": "not-a-uuid", "exp": datetime.now(UTC) + timedelta(minutes=5)},
+        {"sub": 123, "exp": datetime.now(UTC) + timedelta(minutes=5)},
+    ],
+    ids=["missing-sub", "malformed-sub", "numeric-sub"],
+)
+def test_workflow_rejects_tokens_with_invalid_subject(client, payload) -> None:
+    token = jwt.encode(payload, AUTH_SECRET_KEY, algorithm=AUTH_ALGORITHM)
+
+    response = client.get(
+        "/api/v1/handoffs", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 401
