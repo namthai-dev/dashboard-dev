@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from services.hdl_service.apps.errors import WorkspaceNameConflict
+from services.hdl_service.infras.models import WorkspaceRevisionModel
 from services.hdl_service.infras.repository import SqlAlchemyHdlRepository
 
 pytestmark = [
@@ -168,5 +169,52 @@ def test_workspace_round_trip_and_unique_name(migrated_schema) -> None:
                 uuid4(), name, None, owner_id
             )
             assert other_project.name == name
+
+    asyncio.run(run())
+
+
+def test_workspace_detail_counts_manifest_files(migrated_schema) -> None:
+    async def run() -> None:
+        async with session_context() as session:
+            repository = SqlAlchemyHdlRepository(session, 1000, 10485760)
+            workspace = await repository.add_workspace(
+                uuid4(), f"workspace-{uuid4()}", None, uuid4()
+            )
+            revision = WorkspaceRevisionModel(
+                workspace_id=workspace.id,
+                sequence=1,
+                message=None,
+                manifest={
+                    "files": [
+                        {
+                            "path": "rtl",
+                            "kind": "DIR",
+                            "language": None,
+                            "size_bytes": 0,
+                            "sha256": None,
+                        },
+                        {
+                            "path": "rtl/top.sv",
+                            "kind": "FILE",
+                            "language": "SYSTEMVERILOG",
+                            "size_bytes": 412,
+                            "sha256": "a" * 64,
+                        },
+                    ],
+                    "top_module": "cpu_top",
+                    "simulation_top_module": "cpu_tb",
+                },
+                top_module="cpu_top",
+                simulation_top_module="cpu_tb",
+                created_by_user_id=workspace.created_by_user_id,
+            )
+            session.add(revision)
+            await session.commit()
+
+            detail = await repository.get_workspace(workspace.id)
+            assert detail is not None
+            assert detail.revision_count == 1
+            assert detail.latest_revision is not None
+            assert detail.latest_revision.file_count == 1
 
     asyncio.run(run())

@@ -63,8 +63,8 @@ def _revision_summary(model: WorkspaceRevisionModel) -> RevisionSummary:
         simulation_top_module=model.simulation_top_module,
         file_count=sum(
             1
-            for entry in model.manifest
-            if entry.get("kind") == FileKind.FILE.value
+            for entry in model.manifest["files"]
+            if entry["kind"] == FileKind.FILE.value
         ),
         created_by_user_id=model.created_by_user_id,
         created_at=model.created_at,
