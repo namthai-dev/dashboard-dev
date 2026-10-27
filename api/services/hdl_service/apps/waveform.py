@@ -9,6 +9,10 @@ _METADATA_COMMANDS = frozenset({"$comment", "$date", "$version"})
 _DUMP_COMMANDS = frozenset({"$dumpvars", "$dumpall", "$dumpon", "$dumpoff"})
 _SCALAR_STARTS = frozenset("01xXzZ")
 _VECTOR_CHARS = frozenset("01xz")
+# Total value text (scalar characters plus zero-padded vector values) a parse
+# may emit. Bounding the emitted characters, not just the change count, keeps
+# a wide bus from amplifying a small VCD into a huge JSON response.
+MAX_EMITTED_CHARS = 8_000_000
 
 
 @dataclass(frozen=True)
@@ -93,12 +97,14 @@ def parse_vcd(
     *,
     max_signals: int,
     max_changes: int,
-    max_width: int = 65536,
+    max_width: int = 4096,
 ) -> Waveform:
     """Parse VCD bytes into signals and changes, bounded by the given caps.
 
-    A supported declaration whose width is below 1 or above ``max_width`` raises
-    ``InvalidWaveform`` rather than being silently dropped.
+    A supported declaration whose width is below 1 or above ``max_width``
+    raises ``InvalidWaveform`` rather than being silently dropped. Changes stop
+    being recorded once ``max_changes`` or ``MAX_EMITTED_CHARS`` of value text
+    is reached, setting ``truncated``.
     """
     tokens = _tokens(data.decode("utf-8", errors="replace"))
     timescale = ""
@@ -107,6 +113,7 @@ def parse_vcd(
     tracked: dict[str, WaveformSignal] = {}
     ignored: set[str] = set()
     change_count = 0
+    emitted_chars = 0
     truncated = False
     end_time = 0
     current_time: int | None = None
@@ -172,11 +179,12 @@ def parse_vcd(
                 if identifier not in ignored:
                     raise InvalidWaveform
                 continue
-            if change_count >= max_changes:
+            if change_count >= max_changes or emitted_chars + 1 > MAX_EMITTED_CHARS:
                 truncated = True
                 continue
             signal.changes.append((current_time, first.lower()))
             change_count += 1
+            emitted_chars += 1
         elif first in "bB":
             identifier = _next_token(tokens)
             if current_time is None:
@@ -187,11 +195,16 @@ def parse_vcd(
                 if identifier not in ignored:
                     raise InvalidWaveform
                 continue
-            if change_count >= max_changes:
+            padded = value.rjust(signal.width, "0")
+            if (
+                change_count >= max_changes
+                or emitted_chars + len(padded) > MAX_EMITTED_CHARS
+            ):
                 truncated = True
                 continue
-            signal.changes.append((current_time, value.rjust(signal.width, "0")))
+            signal.changes.append((current_time, padded))
             change_count += 1
+            emitted_chars += len(padded)
         elif first in "rR":
             identifier = _next_token(tokens)
             if current_time is None:

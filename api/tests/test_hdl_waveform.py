@@ -1,7 +1,7 @@
 import pytest
 
 from services.hdl_service.apps.errors import InvalidWaveform
-from services.hdl_service.apps.waveform import parse_vcd
+from services.hdl_service.apps.waveform import MAX_EMITTED_CHARS, parse_vcd
 
 SAMPLE = """$timescale 1ns $end
 $scope module tb $end
@@ -146,7 +146,7 @@ b1 #
 
 def test_width_above_max_width_raises():
     wide = b"""$scope module tb $end
-$var wire 65537 # data $end
+$var wire 4097 # data $end
 $enddefinitions $end
 #0
 b1 #
@@ -173,6 +173,25 @@ $enddefinitions $end
 """
     with pytest.raises(InvalidWaveform):
         parse_vcd(vcd, max_signals=10, max_changes=10)
+
+
+def test_emitted_char_budget_truncates_a_wide_bus():
+    width = 4096
+    change_count = MAX_EMITTED_CHARS // width + 1000
+    changes = "".join(f"#{index}\nb1 #\n" for index in range(change_count))
+    vcd = (
+        f"$timescale 1ns $end\n$scope module tb $end\n"
+        f"$var wire {width} # data $end\n$upscope $end\n"
+        f"$enddefinitions $end\n{changes}"
+    ).encode()
+
+    waveform = parse_vcd(vcd, max_signals=10, max_changes=1_000_000)
+
+    (data,) = waveform.signals
+    emitted = sum(len(value) for _, value in data.changes)
+    assert waveform.truncated is True
+    assert emitted <= MAX_EMITTED_CHARS
+    assert len(data.changes) == MAX_EMITTED_CHARS // width
 
 
 def test_deep_scope_stack_with_many_ignored_vars_stays_bounded():
