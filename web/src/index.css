@@ -2313,6 +2313,257 @@ a {
   overflow-wrap: anywhere;
 }
 
+.waveform-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.waveform-list__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.waveform-list__name {
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.waveform-list__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.waveform-viewer {
+  margin-top: 1rem;
+}
+
+.waveform__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.waveform__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.waveform__timescale,
+.waveform__cursor-label {
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+}
+
+.waveform__zoom {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.waveform__zoom .button {
+  padding: 0.45rem 0.85rem;
+  font-size: 0.8rem;
+}
+
+.waveform__scroll {
+  max-height: 36rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.waveform__scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.waveform__svg {
+  display: block;
+  width: 100%;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.waveform__svg--dragging {
+  cursor: grabbing;
+}
+
+.waveform__label-bg {
+  fill: var(--surface);
+}
+
+.waveform__plot-bg {
+  fill: var(--canvas);
+}
+
+.waveform__scope-bg {
+  fill: var(--canvas);
+}
+
+.waveform__scope {
+  fill: var(--ink);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.waveform__signal-name {
+  fill: var(--ink);
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  font-size: 10px;
+}
+
+.waveform__empty-note {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.waveform__axis-line,
+.waveform__grid-line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.waveform__grid-line {
+  opacity: 0.8;
+}
+
+.waveform__axis-label {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.waveform__trace {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.waveform__vector-segment {
+  fill: none;
+  stroke: var(--accent-2);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.waveform__transition {
+  fill: var(--accent-2);
+}
+
+.waveform__value {
+  fill: var(--ink);
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  font-size: 8.5px;
+  pointer-events: none;
+}
+
+.waveform__cursor-line {
+  stroke: #d97706;
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+.waveform__readout {
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--canvas);
+}
+
+.waveform__readout-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.waveform__readout-time {
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.waveform__readout-hint {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.waveform__readout-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.15rem 1rem;
+  max-height: 12rem;
+  overflow: auto;
+}
+
+.waveform__readout-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.15rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.78rem;
+}
+
+.waveform__readout-name {
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.waveform__readout-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.waveform__readout-hex {
+  color: var(--muted);
+}
+
+.waveform__truncation {
+  margin-top: 0.75rem;
+}
+
+.waveform__truncation .banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0;
+}
+
 .schematic-view {
   display: flex;
   flex-direction: column;

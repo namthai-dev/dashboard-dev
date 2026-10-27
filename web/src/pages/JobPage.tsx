@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { ArtifactTable } from "../components/ArtifactTable";
@@ -9,12 +9,18 @@ import { LoadingState } from "../components/LoadingState";
 import { PageHeader } from "../components/PageHeader";
 import { SchematicView } from "../components/SchematicView";
 import { StatusBadge } from "../components/StatusBadge";
+import { WaveformViewer } from "../components/WaveformViewer";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { formatDateTime } from "../lib/format";
 import { ApiError } from "../services/http";
-import { cancelJob, downloadArtifact, getJob } from "../services/jobs";
+import {
+  cancelJob,
+  downloadArtifact,
+  getJob,
+  getWaveform,
+} from "../services/jobs";
 import { getWorkspace } from "../services/workspaces";
-import type { JobType } from "../types";
+import type { JobArtifact, JobType, Waveform } from "../types";
 
 const JOB_TYPE_LABELS: Record<JobType, string> = {
   COMPILE: "Compile",
@@ -59,6 +65,17 @@ export function JobPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [cancelConflict, setCancelConflict] = useState(false);
 
+  const [selectedWaveformId, setSelectedWaveformId] = useState<string | null>(
+    null,
+  );
+  const [waveform, setWaveform] = useState<Waveform | null>(null);
+  const [waveformLoading, setWaveformLoading] = useState(false);
+  const [waveformError, setWaveformError] = useState<string | null>(null);
+  const [downloadingWaveformId, setDownloadingWaveformId] = useState<
+    string | null
+  >(null);
+  const waveformRequestRef = useRef(0);
+
   const jobStatus = job?.status;
 
   useEffect(() => {
@@ -101,6 +118,63 @@ export function JobPage() {
   const schematic = job.artifacts.find(
     (artifact) => artifact.kind === "SCHEMATIC",
   );
+  const vcdArtifacts = job.artifacts.filter(
+    (artifact) => artifact.kind === "VCD",
+  );
+  const selectedWaveformArtifact =
+    vcdArtifacts.find((artifact) => artifact.id === selectedWaveformId) ?? null;
+
+  async function handleViewWaveform(artifact: JobArtifact) {
+    const requestId = waveformRequestRef.current + 1;
+    waveformRequestRef.current = requestId;
+
+    setSelectedWaveformId(artifact.id);
+    setWaveform(null);
+    setWaveformError(null);
+    setWaveformLoading(true);
+
+    try {
+      const result = await getWaveform(artifact.id);
+      if (requestId !== waveformRequestRef.current) {
+        return;
+      }
+      setWaveform(result);
+    } catch (cause) {
+      if (requestId !== waveformRequestRef.current) {
+        return;
+      }
+      setWaveformError(
+        cause instanceof Error ? cause.message : "Failed to load waveform",
+      );
+    } finally {
+      if (requestId === waveformRequestRef.current) {
+        setWaveformLoading(false);
+      }
+    }
+  }
+
+  async function handleWaveformDownload(artifact: JobArtifact) {
+    setWaveformError(null);
+    setDownloadingWaveformId(artifact.id);
+
+    try {
+      const blob = await downloadArtifact(artifact.id);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = artifact.filename;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (cause) {
+      setWaveformError(
+        cause instanceof Error ? cause.message : "Download failed",
+      );
+    } finally {
+      setDownloadingWaveformId(null);
+    }
+  }
 
   async function handleCancel() {
     if (!job) {
@@ -266,6 +340,67 @@ export function JobPage() {
           />
         ) : (
           <ArtifactTable artifacts={job.artifacts} />
+        )}
+      </section>
+
+      <section className="job-section" aria-labelledby="job-waveforms-title">
+        <h2 className="section-title" id="job-waveforms-title">
+          Waveforms
+        </h2>
+        {vcdArtifacts.length === 0 ? (
+          <EmptyState
+            title="No waveforms"
+            description="This job has not produced any VCD files."
+          />
+        ) : (
+          <ul className="waveform-list">
+            {vcdArtifacts.map((artifact) => {
+              const loadingThis =
+                waveformLoading && selectedWaveformId === artifact.id;
+
+              return (
+                <li className="waveform-list__item" key={artifact.id}>
+                  <span className="waveform-list__name">
+                    {artifact.filename}
+                  </span>
+                  <div className="waveform-list__actions">
+                    <button
+                      className="button button--ghost button--small"
+                      type="button"
+                      onClick={() => handleViewWaveform(artifact)}
+                      aria-pressed={selectedWaveformId === artifact.id}
+                      aria-label={`View waveform ${artifact.filename}`}
+                      disabled={loadingThis}
+                    >
+                      {loadingThis ? "Loading…" : "View waveform"}
+                    </button>
+                    <button
+                      className="button button--ghost button--small"
+                      type="button"
+                      onClick={() => handleWaveformDownload(artifact)}
+                      aria-label={`Download waveform ${artifact.filename}`}
+                      disabled={downloadingWaveformId === artifact.id}
+                    >
+                      {downloadingWaveformId === artifact.id
+                        ? "Downloading…"
+                        : "Download VCD"}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {waveformError && <Banner tone="error">{waveformError}</Banner>}
+        {waveformLoading && <LoadingState label="Loading waveform…" />}
+        {waveform && selectedWaveformArtifact && (
+          <WaveformViewer
+            key={selectedWaveformArtifact.id}
+            waveform={waveform}
+            onDownloadVcd={() =>
+              handleWaveformDownload(selectedWaveformArtifact)
+            }
+          />
         )}
       </section>
 
