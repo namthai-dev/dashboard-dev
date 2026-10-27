@@ -1,10 +1,20 @@
+import io
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import BinaryIO
 from uuid import UUID, uuid4
 
-from services.hdl_service.apps.errors import WorkspaceNameConflict
+from services.hdl_service.apps.errors import (
+    DirectoryImmutable,
+    DuplicatePath,
+    PathConflict,
+    WorkspaceNameConflict,
+    WorkspaceNotFound,
+)
 from services.hdl_service.domains.entities import (
+    DeleteOutcome,
     FileKind,
+    FileLanguage,
     FileRecord,
     RevisionDetail,
     Workspace,
@@ -12,6 +22,12 @@ from services.hdl_service.domains.entities import (
 )
 
 _EPOCH = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def _parent_paths(path: str) -> list[str]:
+    """Return every ancestor path of a workspace path, outermost first."""
+    segments = path.split("/")
+    return ["/".join(segments[:index]) for index in range(1, len(segments))]
 
 
 class FakeHdlRepository:
@@ -32,7 +48,7 @@ class FakeHdlRepository:
         file_count = sum(
             1
             for file in self.files.values()
-            if file.workspace_id == workspace.id and file.kind is FileKind.FILE
+            if file.workspace_id == workspace.id and file.kind == FileKind.FILE
         )
         revisions = sorted(
             (
@@ -156,3 +172,167 @@ class FakeHdlRepository:
         )
         self.workspaces[workspace_id] = updated
         return self._detail(updated)
+
+    def _workspace_files(self, workspace_id: UUID) -> list[FileRecord]:
+        return [
+            file
+            for file in self.files.values()
+            if file.workspace_id == workspace_id
+        ]
+
+    async def add_file(
+        self,
+        file_id: UUID,
+        workspace_id: UUID,
+        path: str,
+        kind: FileKind,
+        language: FileLanguage | None,
+        content_sha256: str | None,
+        size_bytes: int,
+        updated_by_user_id: UUID,
+    ) -> FileRecord:
+        if workspace_id not in self.workspaces:
+            raise WorkspaceNotFound
+        existing = {file.path: file for file in self._workspace_files(workspace_id)}
+        if path in existing:
+            raise DuplicatePath
+
+        for parent in _parent_paths(path):
+            row = existing.get(parent)
+            if row is not None:
+                if row.kind == FileKind.FILE:
+                    raise PathConflict
+                continue
+            now = self._now()
+            directory = FileRecord(
+                id=uuid4(),
+                workspace_id=workspace_id,
+                path=parent,
+                kind=FileKind.DIR,
+                language=None,
+                content_sha256=None,
+                size_bytes=0,
+                version=1,
+                created_at=now,
+                updated_at=now,
+                updated_by_user_id=updated_by_user_id,
+            )
+            self.files[directory.id] = directory
+            existing[parent] = directory
+
+        now = self._now()
+        record = FileRecord(
+            id=file_id,
+            workspace_id=workspace_id,
+            path=path,
+            kind=kind,
+            language=language,
+            content_sha256=content_sha256,
+            size_bytes=size_bytes,
+            version=1,
+            created_at=now,
+            updated_at=now,
+            updated_by_user_id=updated_by_user_id,
+        )
+        self.files[file_id] = record
+        return record
+
+    async def list_files(self, workspace_id: UUID) -> list[FileRecord]:
+        if workspace_id not in self.workspaces:
+            raise WorkspaceNotFound
+        return sorted(
+            self._workspace_files(workspace_id), key=lambda file: file.path
+        )
+
+    async def get_file(
+        self, workspace_id: UUID, file_id: UUID
+    ) -> FileRecord | None:
+        record = self.files.get(file_id)
+        if record is None or record.workspace_id != workspace_id:
+            return None
+        return record
+
+    async def update_file(
+        self,
+        workspace_id: UUID,
+        file_id: UUID,
+        path: str,
+        content_sha256: str,
+        size_bytes: int,
+        language: FileLanguage,
+        expected_version: int,
+        updated_by_user_id: UUID,
+    ) -> FileRecord | None:
+        record = await self.get_file(workspace_id, file_id)
+        if record is None:
+            return None
+        if record.kind == FileKind.DIR:
+            raise DirectoryImmutable
+        if record.version != expected_version:
+            return None
+        if any(
+            file.workspace_id == workspace_id
+            and file.path == path
+            and file.id != file_id
+            for file in self.files.values()
+        ):
+            raise DuplicatePath
+
+        updated = replace(
+            record,
+            path=path,
+            content_sha256=content_sha256,
+            size_bytes=size_bytes,
+            language=language,
+            version=record.version + 1,
+            updated_at=self._now(),
+            updated_by_user_id=updated_by_user_id,
+        )
+        self.files[file_id] = updated
+        return updated
+
+    async def delete_file(
+        self, workspace_id: UUID, file_id: UUID
+    ) -> DeleteOutcome:
+        record = await self.get_file(workspace_id, file_id)
+        if record is None:
+            return DeleteOutcome.NOT_FOUND
+        if record.kind == FileKind.DIR and any(
+            file.workspace_id == workspace_id
+            and file.path.startswith(f"{record.path}/")
+            for file in self.files.values()
+        ):
+            return DeleteOutcome.NOT_EMPTY
+        del self.files[file_id]
+        return DeleteOutcome.DELETED
+
+
+class FakeHdlStorage:
+    """In-memory workspace storage implementing the HdlStorage protocol."""
+
+    def __init__(
+        self,
+        put_error: Exception | None = None,
+        open_error: Exception | None = None,
+    ) -> None:
+        self.puts: list[tuple[str, bytes, int, str]] = []
+        self.removes: list[str] = []
+        self.objects: dict[str, bytes] = {}
+        self.put_error = put_error
+        self.open_error = open_error
+
+    def put(self, key: str, data: BinaryIO, length: int, content_type: str) -> None:
+        if self.put_error is not None:
+            raise self.put_error
+        payload = data.read()
+        self.puts.append((key, payload, length, content_type))
+        self.objects[key] = payload
+
+    def open(self, key: str) -> BinaryIO:
+        if self.open_error is not None:
+            raise self.open_error
+        return io.BytesIO(self.objects[key])
+
+    def remove(self, key: str) -> None:
+        self.removes.append(key)
+        self.objects.pop(key, None)

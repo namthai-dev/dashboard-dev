@@ -5,6 +5,10 @@ from uuid import UUID
 
 from services.hdl_service.domains.entities import (
     ArtifactKind,
+    DeleteOutcome,
+    FileKind,
+    FileLanguage,
+    FileRecord,
     Workspace,
     WorkspaceDetail,
 )
@@ -114,6 +118,40 @@ class HdlRepository(Protocol):
         top_module: str | None,
         simulation_top_module: str | None,
     ) -> WorkspaceDetail | None: ...
+
+    async def add_file(
+        self,
+        file_id: UUID,
+        workspace_id: UUID,
+        path: str,
+        kind: FileKind,
+        language: FileLanguage | None,
+        content_sha256: str | None,
+        size_bytes: int,
+        updated_by_user_id: UUID,
+    ) -> FileRecord: ...
+
+    async def list_files(self, workspace_id: UUID) -> list[FileRecord]: ...
+
+    async def get_file(
+        self, workspace_id: UUID, file_id: UUID
+    ) -> FileRecord | None: ...
+
+    async def update_file(
+        self,
+        workspace_id: UUID,
+        file_id: UUID,
+        path: str,
+        content_sha256: str,
+        size_bytes: int,
+        language: FileLanguage,
+        expected_version: int,
+        updated_by_user_id: UUID,
+    ) -> FileRecord | None: ...
+
+    async def delete_file(
+        self, workspace_id: UUID, file_id: UUID
+    ) -> DeleteOutcome: ...
 
 
 class HdlStorage(Protocol):

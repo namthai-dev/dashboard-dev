@@ -3,8 +3,33 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, status
 
 from services.hdl_service.apps.errors import (
+    DirectoryImmutable,
+    DirectoryNotEmpty,
+    DuplicatePath,
+    FileNotFound,
+    FileTooLarge,
+    FileVersionConflict,
+    PathConflict,
+    StorageFailure,
+    TooManyFiles,
     WorkspaceNameConflict,
     WorkspaceNotFound,
+    WorkspaceTooLarge,
+)
+from services.hdl_service.apps.files import (
+    create_file as create_file_use_case,
+)
+from services.hdl_service.apps.files import (
+    delete_file as delete_file_use_case,
+)
+from services.hdl_service.apps.files import (
+    get_file as get_file_use_case,
+)
+from services.hdl_service.apps.files import (
+    list_files as list_files_use_case,
+)
+from services.hdl_service.apps.files import (
+    update_file as update_file_use_case,
 )
 from services.hdl_service.apps.workspaces import (
     create_workspace as create_workspace_use_case,
@@ -18,12 +43,18 @@ from services.hdl_service.apps.workspaces import (
 from services.hdl_service.apps.workspaces import (
     update_workspace as update_workspace_use_case,
 )
-from services.hdl_service.domains.paths import InvalidIdentifier, validate_identifier
+from services.hdl_service.domains.paths import InvalidIdentifier, InvalidPath, validate_identifier
 from services.hdl_service.interfaces.http.dependencies import (
     CurrentUserId,
     HdlRepositoryDep,
+    HdlStorageDep,
+    MaxSourceBytesDep,
 )
 from services.hdl_service.interfaces.http.schemas import (
+    FileCreate,
+    FileDetailResponse,
+    FileSummaryResponse,
+    FileUpdate,
     WorkspaceCreate,
     WorkspaceDetailResponse,
     WorkspaceResponse,
@@ -153,3 +184,191 @@ async def update_workspace(
             detail="Workspace name already exists",
         ) from error
     return WorkspaceDetailResponse.model_validate(workspace)
+
+
+@router.get(
+    "/workspaces/{workspace_id}/files",
+    response_model=list[FileSummaryResponse],
+)
+async def list_files(
+    workspace_id: UUID,
+    repository: HdlRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> list[FileSummaryResponse]:
+    """Return a workspace's files and directories in path order."""
+    try:
+        files = await list_files_use_case(repository, workspace_id)
+    except WorkspaceNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found"
+        ) from error
+    return [FileSummaryResponse.model_validate(file) for file in files]
+
+
+@router.get(
+    "/workspaces/{workspace_id}/files/{file_id}",
+    response_model=FileDetailResponse,
+)
+async def get_file(
+    workspace_id: UUID,
+    file_id: UUID,
+    repository: HdlRepositoryDep,
+    storage: HdlStorageDep,
+    current_user_id: CurrentUserId,
+) -> FileDetailResponse:
+    """Return one file or directory with its content, or 404."""
+    try:
+        file = await get_file_use_case(
+            repository, storage, workspace_id, file_id
+        )
+    except FileNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="File not found"
+        ) from error
+    except StorageFailure as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Storage unavailable"
+        ) from error
+    return FileDetailResponse.model_validate(file)
+
+
+@router.post(
+    "/workspaces/{workspace_id}/files",
+    status_code=status.HTTP_201_CREATED,
+    response_model=FileDetailResponse,
+)
+async def create_file(
+    workspace_id: UUID,
+    payload: FileCreate,
+    repository: HdlRepositoryDep,
+    storage: HdlStorageDep,
+    current_user_id: CurrentUserId,
+    max_source_bytes: MaxSourceBytesDep,
+) -> FileDetailResponse:
+    """Create a file or directory, creating missing parent directories."""
+    try:
+        file = await create_file_use_case(
+            repository,
+            storage,
+            workspace_id,
+            payload.path,
+            payload.kind,
+            payload.content,
+            current_user_id,
+            max_source_bytes,
+        )
+    except WorkspaceNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found"
+        ) from error
+    except (DuplicatePath, PathConflict) as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="File path conflict"
+        ) from error
+    except (TooManyFiles, WorkspaceTooLarge) as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Workspace limit exceeded"
+        ) from error
+    except FileTooLarge as error:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="File too large"
+        ) from error
+    except DirectoryImmutable as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Directories cannot have content",
+        ) from error
+    except InvalidPath as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid path"
+        ) from error
+    except StorageFailure as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Storage unavailable"
+        ) from error
+    return FileDetailResponse.model_validate(file)
+
+
+@router.patch(
+    "/workspaces/{workspace_id}/files/{file_id}",
+    response_model=FileDetailResponse,
+)
+async def update_file(
+    workspace_id: UUID,
+    file_id: UUID,
+    payload: FileUpdate,
+    repository: HdlRepositoryDep,
+    storage: HdlStorageDep,
+    current_user_id: CurrentUserId,
+    max_source_bytes: MaxSourceBytesDep,
+) -> FileDetailResponse:
+    """Update a file's path and/or content under an optimistic version check."""
+    try:
+        file = await update_file_use_case(
+            repository,
+            storage,
+            workspace_id,
+            file_id,
+            payload.path,
+            payload.content,
+            payload.expected_version,
+            current_user_id,
+            max_source_bytes,
+        )
+    except FileNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="File not found"
+        ) from error
+    except (DuplicatePath, PathConflict) as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="File path conflict"
+        ) from error
+    except FileVersionConflict as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="File version conflict"
+        ) from error
+    except WorkspaceTooLarge as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Workspace limit exceeded"
+        ) from error
+    except FileTooLarge as error:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="File too large"
+        ) from error
+    except DirectoryImmutable as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Directories cannot be renamed or given content",
+        ) from error
+    except InvalidPath as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid path"
+        ) from error
+    except StorageFailure as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Storage unavailable"
+        ) from error
+    return FileDetailResponse.model_validate(file)
+
+
+@router.delete(
+    "/workspaces/{workspace_id}/files/{file_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_file(
+    workspace_id: UUID,
+    file_id: UUID,
+    repository: HdlRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> None:
+    """Delete a file or empty directory."""
+    try:
+        await delete_file_use_case(repository, workspace_id, file_id)
+    except FileNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="File not found"
+        ) from error
+    except DirectoryNotEmpty as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Directory not empty"
+        ) from error

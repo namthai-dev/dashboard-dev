@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from services.hdl_service.domains.entities import FileKind, FileLanguage
+
 WorkspaceName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
 ]
@@ -24,6 +26,46 @@ class WorkspaceUpdate(BaseModel):
     description: str | None = Field(default=None, max_length=2000)
     top_module: TopModule | None = None
     simulation_top_module: TopModule | None = None
+
+
+class FileCreate(BaseModel):
+    """Fields submitted when creating a file or directory."""
+
+    path: str
+    kind: FileKind
+    content: str | None = None
+
+
+class FileUpdate(BaseModel):
+    """Partial file update guarded by the caller's last seen version."""
+
+    path: str | None = None
+    content: str | None = None
+    expected_version: int = Field(ge=1)
+
+
+class FileSummaryResponse(BaseModel):
+    """Public representation of a workspace entry without its content."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    workspace_id: UUID
+    path: str
+    kind: FileKind
+    language: FileLanguage | None
+    size_bytes: int
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    updated_by_user_id: UUID
+
+
+class FileDetailResponse(FileSummaryResponse):
+    """A workspace entry with its content and content hash."""
+
+    content: str
+    content_sha256: str | None
 
 
 class RevisionSummaryResponse(BaseModel):

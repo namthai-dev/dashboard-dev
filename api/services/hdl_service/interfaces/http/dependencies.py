@@ -6,13 +6,21 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.hdl_service.apps.ports import HdlRepository
+from services.hdl_service.apps.ports import HdlRepository, HdlStorage, JobLimits
 from services.hdl_service.infras.database import get_session
 from services.hdl_service.infras.repository import SqlAlchemyHdlRepository
+from services.hdl_service.infras.storage import get_hdl_storage
 from services.hdl_service.settings import (
     AUTH_ALGORITHM,
     AUTH_SECRET_KEY,
+    HDL_JOB_CPU_SECONDS,
+    HDL_JOB_FSIZE_BYTES,
+    HDL_JOB_MAX_NOFILE,
+    HDL_JOB_MAX_PROCS,
+    HDL_JOB_MEMORY_BYTES,
+    HDL_JOB_TIMEOUT_SECONDS,
     HDL_MAX_FILES,
+    HDL_MAX_SOURCE_BYTES,
     HDL_MAX_WORKSPACE_BYTES,
 )
 
@@ -27,6 +35,31 @@ def get_hdl_repository(session: SessionDep) -> HdlRepository:
 
 
 HdlRepositoryDep = Annotated[HdlRepository, Depends(get_hdl_repository)]
+
+HdlStorageDep = Annotated[HdlStorage, Depends(get_hdl_storage)]
+
+
+def get_hdl_max_source_bytes() -> int:
+    """Return the per-file source size limit in bytes."""
+    return HDL_MAX_SOURCE_BYTES
+
+
+MaxSourceBytesDep = Annotated[int, Depends(get_hdl_max_source_bytes)]
+
+
+def get_hdl_limits() -> JobLimits:
+    """Return the resource limits applied to an EDA job."""
+    return JobLimits(
+        timeout_seconds=HDL_JOB_TIMEOUT_SECONDS,
+        cpu_seconds=HDL_JOB_CPU_SECONDS,
+        memory_bytes=HDL_JOB_MEMORY_BYTES,
+        fsize_bytes=HDL_JOB_FSIZE_BYTES,
+        max_procs=HDL_JOB_MAX_PROCS,
+        max_nofile=HDL_JOB_MAX_NOFILE,
+    )
+
+
+HdlLimitsDep = Annotated[JobLimits, Depends(get_hdl_limits)]
 
 
 def get_current_user_id(

@@ -21,7 +21,19 @@ def test_accepts_canonical_paths(path):
 
 @pytest.mark.parametrize(
     "path",
-    ["", "/etc/passwd", "../x.sv", "rtl/../tb/x.sv", "rtl//x.sv", "rtl/", "rtl\\x.sv", "rtl/x\x00.sv", "project.yaml"],
+    [
+        "",
+        "/etc/passwd",
+        "../x.sv",
+        "rtl/../tb/x.sv",
+        "rtl//x.sv",
+        "rtl/",
+        "rtl\\x.sv",
+        "rtl/x\x00.sv",
+        "project.yaml",
+        "project.yaml/rtl.sv",
+        "project.yaml/nested/top.v",
+    ],
 )
 def test_rejects_unsafe_paths(path):
     with pytest.raises(InvalidPath):

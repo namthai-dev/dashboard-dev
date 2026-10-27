@@ -1,29 +1,6 @@
 from uuid import uuid4
 
-import pytest
-from fastapi.testclient import TestClient
-
-from services.auth_service.security import create_access_token
-from services.hdl_service.bootstrap import create_app
-from services.hdl_service.interfaces.http.dependencies import get_hdl_repository
-from tests.hdl_fakes import FakeHdlRepository
-
-
-@pytest.fixture
-def repository():
-    return FakeHdlRepository()
-
-
-@pytest.fixture
-def client(repository):
-    app = create_app()
-    app.dependency_overrides[get_hdl_repository] = lambda: repository
-    return TestClient(app)
-
-
-def auth_headers() -> dict[str, str]:
-    token = create_access_token(uuid4())
-    return {"Authorization": f"Bearer {token}"}
+from tests.conftest import auth_headers
 
 
 def test_create_and_list_workspaces(client):

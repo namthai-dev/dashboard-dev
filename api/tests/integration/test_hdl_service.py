@@ -8,15 +8,30 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
 
-from services.hdl_service.apps.errors import WorkspaceNameConflict
-from services.hdl_service.infras.models import WorkspaceRevisionModel
+from services.hdl_service.apps.errors import (
+    DuplicatePath,
+    PathConflict,
+    TooManyFiles,
+    WorkspaceNameConflict,
+    WorkspaceTooLarge,
+)
+from services.hdl_service.domains.entities import (
+    DeleteOutcome,
+    FileKind,
+    FileLanguage,
+)
+from services.hdl_service.infras.models import (
+    FileModel,
+    WorkspaceModel,
+    WorkspaceRevisionModel,
+)
 from services.hdl_service.infras.repository import SqlAlchemyHdlRepository
 
 pytestmark = [
@@ -169,6 +184,240 @@ def test_workspace_round_trip_and_unique_name(migrated_schema) -> None:
                 uuid4(), name, None, owner_id
             )
             assert other_project.name == name
+
+    asyncio.run(run())
+
+
+def test_file_round_trip_version_conflict_and_cascade(migrated_schema) -> None:
+    async def run() -> None:
+        async with session_context() as session:
+            repository = SqlAlchemyHdlRepository(session, 1000, 10485760)
+            workspace = await repository.add_workspace(
+                uuid4(), f"workspace-{uuid4()}", None, uuid4()
+            )
+            user_id = uuid4()
+            sha256 = "a" * 64
+
+            file = await repository.add_file(
+                uuid4(),
+                workspace.id,
+                "rtl/top.sv",
+                FileKind.FILE,
+                FileLanguage.SYSTEMVERILOG,
+                sha256,
+                21,
+                user_id,
+            )
+            assert file.path == "rtl/top.sv"
+            assert file.version == 1
+            assert file.content_sha256 == sha256
+
+            records = await repository.list_files(workspace.id)
+            assert [record.path for record in records] == ["rtl", "rtl/top.sv"]
+            assert [record.kind for record in records] == [
+                FileKind.DIR,
+                FileKind.FILE,
+            ]
+
+            assert await repository.get_file(workspace.id, file.id) == file
+            assert await repository.get_file(uuid4(), file.id) is None
+
+            with pytest.raises(DuplicatePath):
+                await repository.add_file(
+                    uuid4(),
+                    workspace.id,
+                    "rtl/top.sv",
+                    FileKind.FILE,
+                    FileLanguage.SYSTEMVERILOG,
+                    sha256,
+                    21,
+                    user_id,
+                )
+
+            updated = await repository.update_file(
+                workspace.id,
+                file.id,
+                "rtl/top.sv",
+                "b" * 64,
+                30,
+                FileLanguage.SYSTEMVERILOG,
+                1,
+                user_id,
+            )
+            assert updated is not None
+            assert updated.version == 2
+            assert updated.size_bytes == 30
+            assert updated.content_sha256 == "b" * 64
+
+            assert (
+                await repository.update_file(
+                    workspace.id,
+                    file.id,
+                    "rtl/top.sv",
+                    "c" * 64,
+                    10,
+                    FileLanguage.SYSTEMVERILOG,
+                    1,
+                    user_id,
+                )
+                is None
+            )
+
+            directory = next(
+                record for record in records if record.kind == FileKind.DIR
+            )
+            assert (
+                await repository.delete_file(workspace.id, directory.id)
+                == DeleteOutcome.NOT_EMPTY
+            )
+            assert (
+                await repository.delete_file(workspace.id, file.id)
+                == DeleteOutcome.DELETED
+            )
+            assert (
+                await repository.delete_file(workspace.id, directory.id)
+                == DeleteOutcome.DELETED
+            )
+            assert (
+                await repository.delete_file(workspace.id, file.id)
+                == DeleteOutcome.NOT_FOUND
+            )
+
+            await repository.add_file(
+                uuid4(),
+                workspace.id,
+                "rtl/top.sv",
+                FileKind.FILE,
+                FileLanguage.SYSTEMVERILOG,
+                sha256,
+                21,
+                user_id,
+            )
+            await session.execute(
+                delete(WorkspaceModel).where(WorkspaceModel.id == workspace.id)
+            )
+            await session.commit()
+            remaining = await session.scalar(
+                select(func.count(FileModel.id)).where(
+                    FileModel.workspace_id == workspace.id
+                )
+            )
+            assert remaining == 0
+
+    asyncio.run(run())
+
+
+def test_file_limits_and_parent_file_conflict(migrated_schema) -> None:
+    async def run() -> None:
+        async with session_context() as session:
+            user_id = uuid4()
+            sha256 = "a" * 64
+
+            limited = SqlAlchemyHdlRepository(session, 2, 10485760)
+            workspace = await limited.add_workspace(
+                uuid4(), f"workspace-{uuid4()}", None, user_id
+            )
+            await limited.add_file(
+                uuid4(),
+                workspace.id,
+                "rtl/top.sv",
+                FileKind.FILE,
+                FileLanguage.SYSTEMVERILOG,
+                sha256,
+                1,
+                user_id,
+            )
+            with pytest.raises(TooManyFiles):
+                await limited.add_file(
+                    uuid4(),
+                    workspace.id,
+                    "rtl/other.sv",
+                    FileKind.FILE,
+                    FileLanguage.SYSTEMVERILOG,
+                    sha256,
+                    1,
+                    user_id,
+                )
+
+            sized = SqlAlchemyHdlRepository(session, 1000, 5)
+            sized_workspace = await sized.add_workspace(
+                uuid4(), f"workspace-{uuid4()}", None, user_id
+            )
+            await sized.add_file(
+                uuid4(),
+                sized_workspace.id,
+                "big.sv",
+                FileKind.FILE,
+                FileLanguage.SYSTEMVERILOG,
+                sha256,
+                4,
+                user_id,
+            )
+            with pytest.raises(WorkspaceTooLarge):
+                await sized.add_file(
+                    uuid4(),
+                    sized_workspace.id,
+                    "other.sv",
+                    FileKind.FILE,
+                    FileLanguage.SYSTEMVERILOG,
+                    sha256,
+                    2,
+                    user_id,
+                )
+
+            repository = SqlAlchemyHdlRepository(session, 1000, 10485760)
+            conflict_workspace = await repository.add_workspace(
+                uuid4(), f"workspace-{uuid4()}", None, user_id
+            )
+            await repository.add_file(
+                uuid4(),
+                conflict_workspace.id,
+                "rtl",
+                FileKind.FILE,
+                FileLanguage.VERILOG,
+                sha256,
+                1,
+                user_id,
+            )
+            with pytest.raises(PathConflict):
+                await repository.add_file(
+                    uuid4(),
+                    conflict_workspace.id,
+                    "rtl/top.sv",
+                    FileKind.FILE,
+                    FileLanguage.SYSTEMVERILOG,
+                    sha256,
+                    1,
+                    user_id,
+                )
+
+            escape_workspace = await repository.add_workspace(
+                uuid4(), f"workspace-{uuid4()}", None, user_id
+            )
+            directory = await repository.add_file(
+                uuid4(),
+                escape_workspace.id,
+                "r_tl",
+                FileKind.DIR,
+                None,
+                None,
+                0,
+                user_id,
+            )
+            await repository.add_file(
+                uuid4(),
+                escape_workspace.id,
+                "rXtl/top.sv",
+                FileKind.FILE,
+                FileLanguage.SYSTEMVERILOG,
+                sha256,
+                1,
+                user_id,
+            )
+            assert (
+                await repository.delete_file(escape_workspace.id, directory.id)
+                == DeleteOutcome.DELETED
+            )
 
     asyncio.run(run())
 

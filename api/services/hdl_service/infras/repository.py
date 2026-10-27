@@ -1,12 +1,23 @@
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.hdl_service.apps.errors import WorkspaceNameConflict
+from services.hdl_service.apps.errors import (
+    DirectoryImmutable,
+    DuplicatePath,
+    PathConflict,
+    TooManyFiles,
+    WorkspaceNameConflict,
+    WorkspaceNotFound,
+    WorkspaceTooLarge,
+)
 from services.hdl_service.domains.entities import (
+    DeleteOutcome,
     FileKind,
+    FileLanguage,
+    FileRecord,
     RevisionSummary,
     Workspace,
     WorkspaceDetail,
@@ -51,6 +62,35 @@ def _workspace_fields(model: WorkspaceModel) -> dict:
         "created_at": model.created_at,
         "updated_at": model.updated_at,
     }
+
+
+def _parent_paths(path: str) -> list[str]:
+    """Return every ancestor path of a workspace path, outermost first."""
+    segments = path.split("/")
+    return ["/".join(segments[:index]) for index in range(1, len(segments))]
+
+
+def _escape_like(value: str) -> str:
+    """Escape LIKE wildcards so a stored path matches literally."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _file_record(model: FileModel) -> FileRecord:
+    return FileRecord(
+        id=model.id,
+        workspace_id=model.workspace_id,
+        path=model.path,
+        kind=FileKind(model.kind),
+        language=(
+            FileLanguage(model.language) if model.language is not None else None
+        ),
+        content_sha256=model.content_sha256,
+        size_bytes=model.size_bytes,
+        version=model.version,
+        created_at=model.created_at,
+        updated_at=model.updated_at,
+        updated_by_user_id=model.updated_by_user_id,
+    )
 
 
 def _revision_summary(model: WorkspaceRevisionModel) -> RevisionSummary:
@@ -168,3 +208,189 @@ class SqlAlchemyHdlRepository:
 
         await self._session.refresh(model)
         return await self.get_workspace(workspace_id)
+
+    async def _workspace_byte_total(self, workspace_id: UUID) -> int:
+        return await self._session.scalar(
+            select(func.coalesce(func.sum(FileModel.size_bytes), 0)).where(
+                FileModel.workspace_id == workspace_id,
+                FileModel.kind == FileKind.FILE,
+            )
+        )
+
+    async def add_file(
+        self,
+        file_id: UUID,
+        workspace_id: UUID,
+        path: str,
+        kind: FileKind,
+        language: FileLanguage | None,
+        content_sha256: str | None,
+        size_bytes: int,
+        updated_by_user_id: UUID,
+    ) -> FileRecord:
+        if await self._session.get(WorkspaceModel, workspace_id) is None:
+            raise WorkspaceNotFound
+
+        candidate_paths = [path, *_parent_paths(path)]
+        rows = await self._session.scalars(
+            select(FileModel).where(
+                FileModel.workspace_id == workspace_id,
+                FileModel.path.in_(candidate_paths),
+            )
+        )
+        existing = {row.path: row for row in rows}
+        if path in existing:
+            raise DuplicatePath
+
+        new_parents = []
+        for parent in _parent_paths(path):
+            row = existing.get(parent)
+            if row is None:
+                new_parents.append(parent)
+            elif row.kind == FileKind.FILE:
+                raise PathConflict
+
+        row_count = await self._session.scalar(
+            select(func.count(FileModel.id)).where(
+                FileModel.workspace_id == workspace_id
+            )
+        )
+        if row_count + len(new_parents) + 1 > self._max_files:
+            raise TooManyFiles
+
+        if await self._workspace_byte_total(workspace_id) + size_bytes > (
+            self._max_workspace_bytes
+        ):
+            raise WorkspaceTooLarge
+
+        self._session.add_all(
+            FileModel(
+                workspace_id=workspace_id,
+                path=parent,
+                kind=FileKind.DIR,
+                language=None,
+                content_sha256=None,
+                size_bytes=0,
+                updated_by_user_id=updated_by_user_id,
+            )
+            for parent in new_parents
+        )
+        model = FileModel(
+            id=file_id,
+            workspace_id=workspace_id,
+            path=path,
+            kind=kind,
+            language=language,
+            content_sha256=content_sha256,
+            size_bytes=size_bytes,
+            updated_by_user_id=updated_by_user_id,
+        )
+        self._session.add(model)
+
+        try:
+            await self._session.commit()
+        except IntegrityError as error:
+            await self._session.rollback()
+            raise DuplicatePath from error
+
+        await self._session.refresh(model)
+        return _file_record(model)
+
+    async def list_files(self, workspace_id: UUID) -> list[FileRecord]:
+        if await self._session.get(WorkspaceModel, workspace_id) is None:
+            raise WorkspaceNotFound
+        models = await self._session.scalars(
+            select(FileModel)
+            .where(FileModel.workspace_id == workspace_id)
+            .order_by(FileModel.path)
+        )
+        return [_file_record(model) for model in models]
+
+    async def get_file(
+        self, workspace_id: UUID, file_id: UUID
+    ) -> FileRecord | None:
+        model = await self._session.scalar(
+            select(FileModel).where(
+                FileModel.id == file_id,
+                FileModel.workspace_id == workspace_id,
+            )
+        )
+        return _file_record(model) if model is not None else None
+
+    async def update_file(
+        self,
+        workspace_id: UUID,
+        file_id: UUID,
+        path: str,
+        content_sha256: str,
+        size_bytes: int,
+        language: FileLanguage,
+        expected_version: int,
+        updated_by_user_id: UUID,
+    ) -> FileRecord | None:
+        model = await self._session.get(FileModel, file_id)
+        if model is None or model.workspace_id != workspace_id:
+            return None
+        if model.kind == FileKind.DIR:
+            raise DirectoryImmutable
+
+        current_total = await self._workspace_byte_total(workspace_id)
+        if current_total - model.size_bytes + size_bytes > self._max_workspace_bytes:
+            raise WorkspaceTooLarge
+
+        result = await self._session.execute(
+            update(FileModel)
+            .where(
+                FileModel.id == file_id,
+                FileModel.workspace_id == workspace_id,
+                FileModel.version == expected_version,
+            )
+            .values(
+                path=path,
+                content_sha256=content_sha256,
+                size_bytes=size_bytes,
+                language=language,
+                version=FileModel.version + 1,
+                updated_by_user_id=updated_by_user_id,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        if result.rowcount == 0:
+            await self._session.rollback()
+            return None
+
+        try:
+            await self._session.commit()
+        except IntegrityError as error:
+            await self._session.rollback()
+            raise DuplicatePath from error
+
+        updated = await self._session.get(
+            FileModel, file_id, populate_existing=True
+        )
+        return _file_record(updated)
+
+    async def delete_file(
+        self, workspace_id: UUID, file_id: UUID
+    ) -> DeleteOutcome:
+        model = await self._session.get(FileModel, file_id)
+        if model is None or model.workspace_id != workspace_id:
+            return DeleteOutcome.NOT_FOUND
+
+        if model.kind == FileKind.DIR:
+            child = await self._session.scalar(
+                select(FileModel.id)
+                .where(
+                    FileModel.workspace_id == workspace_id,
+                    FileModel.path.like(
+                        f"{_escape_like(model.path)}/%", escape="\\"
+                    ),
+                )
+                .limit(1)
+            )
+            if child is not None:
+                return DeleteOutcome.NOT_EMPTY
+
+        await self._session.execute(delete(FileModel).where(FileModel.id == file_id))
+        await self._session.commit()
+        return DeleteOutcome.DELETED

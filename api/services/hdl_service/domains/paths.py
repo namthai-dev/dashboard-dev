@@ -55,7 +55,7 @@ def validate_path(path: str, max_length: int = MAX_PATH_LENGTH) -> str:
         if segment in (".", "..") or not _SEGMENT_PATTERN.fullmatch(segment):
             raise InvalidPath(path)
 
-    if path == RESERVED_ROOT_PATH:
+    if path == RESERVED_ROOT_PATH or path.startswith(f"{RESERVED_ROOT_PATH}/"):
         raise InvalidPath(path)
     return path
 
