@@ -4,8 +4,11 @@ import pytest
 
 from services.hdl_service.apps.errors import ToolTimeout
 from services.hdl_service.apps.ports import JobLimits, ToolSpec
-from services.hdl_service.infras.eda import icarus
+from services.hdl_service.infras.eda import icarus, netlistsvg, yosys
 from services.hdl_service.infras.eda.icarus import IcarusCompiler, IcarusSimulator
+from services.hdl_service.infras.eda.netlistsvg import NetlistsvgRenderer
+from services.hdl_service.infras.eda.toolchain import build_toolchain
+from services.hdl_service.infras.eda.yosys import YosysSynthesizer
 
 LIMITS = JobLimits(10, 10, 256 * 1024 * 1024, 1024 * 1024, 16, 64)
 
@@ -182,3 +185,282 @@ async def test_version_probe_cancellation_propagates(tmp_path, monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await IcarusCompiler().compile(spec)
 
+
+@pytest.mark.asyncio
+async def test_yosys_synthesis_command_and_netlist(tmp_path, monkeypatch):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    fake_tool(
+        bindir,
+        "yosys",
+        'echo "{}" > build/netlist.json; echo "Yosys 0.40"; exit 0\n',
+    )
+    monkeypatch.setenv("PATH", f"{bindir}:{tmp_path}")
+    (tmp_path / "build").mkdir()
+    (tmp_path / "top.sv").write_text("module top; endmodule")
+
+    result = await YosysSynthesizer().synthesize(
+        ToolSpec(tmp_path, ["top.sv"], "top", tmp_path / "build", LIMITS)
+    )
+
+    assert result.exit_code == 0
+    assert result.tool_name == "yosys"
+    assert result.tool_version == "Yosys 0.40"
+    assert "read_verilog -sv" in result.command
+    assert "hierarchy -top top" in result.command
+    assert "synth -top top" in result.command
+    assert "write_json build/netlist.json" in result.command
+    assert [item.kind.value for item in result.generated] == ["NETLIST"]
+    assert result.generated[0].path == "build/netlist.json"
+    assert result.generated[0].filename == "netlist.json"
+    assert result.generated[0].content_type == "application/json"
+
+
+@pytest.mark.asyncio
+async def test_yosys_failure_returns_exit_code_and_log_without_netlist(
+    tmp_path, monkeypatch
+):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    fake_tool(
+        bindir,
+        "yosys",
+        'if [ "$1" = "-V" ]; then echo "Yosys 0.40"; exit 0; fi\n'
+        'echo "ERROR: syntax error" >&2\n'
+        "exit 2\n",
+    )
+    monkeypatch.setenv("PATH", f"{bindir}:{tmp_path}")
+    (tmp_path / "top.sv").write_text("module top; endmodule")
+
+    result = await YosysSynthesizer().synthesize(
+        ToolSpec(tmp_path, ["top.sv"], "top", tmp_path / "build", LIMITS)
+    )
+
+    assert result.exit_code == 2
+    assert "ERROR: syntax error" in result.log
+    assert result.generated == []
+
+
+@pytest.mark.asyncio
+async def test_yosys_reports_netlist_only_when_file_exists(tmp_path, monkeypatch):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    fake_tool(
+        bindir,
+        "yosys",
+        'if [ "$1" = "-V" ]; then echo "Yosys 0.40"; exit 0; fi\n'
+        'echo "finished without a netlist"\n'
+        "exit 0\n",
+    )
+    monkeypatch.setenv("PATH", f"{bindir}:{tmp_path}")
+    (tmp_path / "top.sv").write_text("module top; endmodule")
+
+    result = await YosysSynthesizer().synthesize(
+        ToolSpec(tmp_path, ["top.sv"], "top", tmp_path / "build", LIMITS)
+    )
+
+    assert result.exit_code == 0
+    assert result.generated == []
+
+
+@pytest.mark.asyncio
+async def test_yosys_requires_a_top_module(tmp_path):
+    with pytest.raises(ValueError):
+        await YosysSynthesizer().synthesize(
+            ToolSpec(tmp_path, ["top.sv"], None, tmp_path / "build", LIMITS)
+        )
+
+
+@pytest.mark.asyncio
+async def test_netlistsvg_render(tmp_path, monkeypatch):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    fake_tool(
+        bindir,
+        "netlistsvg",
+        'if [ "$1" = "--version" ]; then echo "1.0.2"; exit 0; fi\n'
+        'echo "<svg/>" > build/schematic.svg\n'
+        "exit 0\n",
+    )
+    monkeypatch.setenv("PATH", f"{bindir}:{tmp_path}")
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build/netlist.json").write_text("{}")
+
+    result = await NetlistsvgRenderer().render(tmp_path, "build/netlist.json", LIMITS)
+
+    assert result.exit_code == 0
+    assert result.tool_name == "netlistsvg"
+    assert result.tool_version == "1.0.2"
+    assert "build/netlist.json" in result.command
+    assert "-o build/schematic.svg" in result.command
+    assert [item.kind.value for item in result.generated] == ["SCHEMATIC"]
+    assert result.generated[0].path == "build/schematic.svg"
+    assert result.generated[0].filename == "schematic.svg"
+    assert result.generated[0].content_type == "image/svg+xml"
+
+
+@pytest.mark.asyncio
+async def test_netlistsvg_failure_returns_exit_code_without_schematic(
+    tmp_path, monkeypatch
+):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    fake_tool(
+        bindir,
+        "netlistsvg",
+        'if [ "$1" = "--version" ]; then echo "1.0.2"; exit 0; fi\n'
+        'echo "netlistsvg: cannot parse netlist" >&2\n'
+        "exit 4\n",
+    )
+    monkeypatch.setenv("PATH", f"{bindir}:{tmp_path}")
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build/netlist.json").write_text("{}")
+
+    result = await NetlistsvgRenderer().render(tmp_path, "build/netlist.json", LIMITS)
+
+    assert result.exit_code == 4
+    assert "cannot parse netlist" in result.log
+    assert result.generated == []
+
+
+@pytest.mark.asyncio
+async def test_netlistsvg_reports_schematic_only_when_file_exists(tmp_path, monkeypatch):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    fake_tool(
+        bindir,
+        "netlistsvg",
+        'if [ "$1" = "--version" ]; then echo "1.0.2"; exit 0; fi\n'
+        'echo "rendered nothing"\n'
+        "exit 0\n",
+    )
+    monkeypatch.setenv("PATH", f"{bindir}:{tmp_path}")
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build/netlist.json").write_text("{}")
+
+    result = await NetlistsvgRenderer().render(tmp_path, "build/netlist.json", LIMITS)
+
+    assert result.exit_code == 0
+    assert result.generated == []
+
+
+@pytest.mark.asyncio
+async def test_netlistsvg_version_falls_back_to_unknown_on_nonzero_exit(
+    tmp_path, monkeypatch
+):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    fake_tool(
+        bindir,
+        "netlistsvg",
+        'if [ "$1" = "--version" ]; then echo "not a version"; exit 1; fi\n'
+        'echo "<svg/>" > build/schematic.svg\n'
+        "exit 0\n",
+    )
+    monkeypatch.setenv("PATH", f"{bindir}:{tmp_path}")
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build/netlist.json").write_text("{}")
+
+    result = await NetlistsvgRenderer().render(tmp_path, "build/netlist.json", LIMITS)
+
+    assert result.tool_version == "unknown"
+    assert [item.kind.value for item in result.generated] == ["SCHEMATIC"]
+
+
+def test_build_toolchain_wires_adapters():
+    toolchain = build_toolchain()
+
+    assert type(toolchain.compiler) is IcarusCompiler
+    assert type(toolchain.simulator) is IcarusSimulator
+    assert type(toolchain.synthesizer) is YosysSynthesizer
+    assert type(toolchain.schematic_renderer) is NetlistsvgRenderer
+
+
+@pytest.mark.asyncio
+async def test_yosys_version_probe_uses_managed_runner(tmp_path, monkeypatch):
+    calls = []
+
+    async def probe(args, cwd, log_path, limits):
+        calls.append((args, cwd, log_path, limits.timeout_seconds))
+        log_path.write_text("Yosys 0.40\n")
+        return 0
+
+    monkeypatch.setattr(yosys, "run_tool", probe)
+    spec = ToolSpec(tmp_path, ["top.sv"], "top", tmp_path / "build", LIMITS)
+
+    assert await yosys._tool_version(spec) == "Yosys 0.40"
+    assert calls == [(["yosys", "-V"], tmp_path, tmp_path / "version.log", 5)]
+    assert not (tmp_path / "version.log").exists()
+
+
+@pytest.mark.asyncio
+async def test_netlistsvg_version_probe_uses_managed_runner(tmp_path, monkeypatch):
+    calls = []
+
+    async def probe(args, cwd, log_path, limits):
+        calls.append((args, cwd, log_path, limits.timeout_seconds))
+        log_path.write_text("1.0.2\n")
+        return 0
+
+    monkeypatch.setattr(netlistsvg, "run_tool", probe)
+
+    assert await netlistsvg._tool_version(tmp_path, LIMITS) == "1.0.2"
+    assert calls == [
+        (["netlistsvg", "--version"], tmp_path, tmp_path / "version.log", 5)
+    ]
+    assert not (tmp_path / "version.log").exists()
+
+
+@pytest.mark.asyncio
+async def test_yosys_version_probe_timeout_returns_unknown(tmp_path, monkeypatch):
+    async def timed_out(*args, **kwargs):
+        raise ToolTimeout("probe timed out")
+
+    monkeypatch.setattr(yosys, "run_tool", timed_out)
+    spec = ToolSpec(tmp_path, ["top.sv"], "top", tmp_path / "build", LIMITS)
+
+    assert await yosys._tool_version(spec) == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_netlistsvg_version_probe_timeout_returns_unknown(tmp_path, monkeypatch):
+    async def timed_out(*args, **kwargs):
+        raise ToolTimeout("probe timed out")
+
+    monkeypatch.setattr(netlistsvg, "run_tool", timed_out)
+
+    assert await netlistsvg._tool_version(tmp_path, LIMITS) == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_yosys_version_probe_missing_tool_returns_unknown(tmp_path, monkeypatch):
+    bindir = tmp_path / "empty-bin"
+    bindir.mkdir()
+    monkeypatch.setenv("PATH", str(bindir))
+    spec = ToolSpec(tmp_path, ["top.sv"], "top", tmp_path / "build", LIMITS)
+
+    assert await yosys._tool_version(spec) == "unknown"
+    assert not (tmp_path / "version.log").exists()
+
+
+@pytest.mark.asyncio
+async def test_netlistsvg_version_probe_missing_tool_returns_unknown(
+    tmp_path, monkeypatch
+):
+    bindir = tmp_path / "empty-bin"
+    bindir.mkdir()
+    monkeypatch.setenv("PATH", str(bindir))
+
+    assert await netlistsvg._tool_version(tmp_path, LIMITS) == "unknown"
+    assert not (tmp_path / "version.log").exists()
+
+
+@pytest.mark.asyncio
+async def test_netlistsvg_version_probe_cancellation_propagates(tmp_path, monkeypatch):
+    async def cancelled(*args, **kwargs):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(netlistsvg, "run_tool", cancelled)
+
+    with pytest.raises(asyncio.CancelledError):
+        await NetlistsvgRenderer().render(tmp_path, "build/netlist.json", LIMITS)
