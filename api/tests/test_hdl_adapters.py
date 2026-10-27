@@ -206,7 +206,7 @@ async def test_yosys_synthesis_command_and_netlist(tmp_path, monkeypatch):
     assert result.exit_code == 0
     assert result.tool_name == "yosys"
     assert result.tool_version == "Yosys 0.40"
-    assert "read_verilog -sv" in result.command
+    assert "read_verilog -sv -defer" in result.command
     assert "hierarchy -top top" in result.command
     assert "synth -top top" in result.command
     assert "write_json build/netlist.json" in result.command

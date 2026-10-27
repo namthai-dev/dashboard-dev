@@ -13,3 +13,14 @@ def test_worker_registers_one_function():
     functions = worker.WorkerSettings.functions
     assert [item.name for item in functions] == ["run_hdl_job"]
     assert functions[0].timeout_s == worker.HDL_JOB_TIMEOUT_SECONDS * 3
+
+
+def test_main_configures_info_logging_then_runs_the_worker(monkeypatch):
+    calls = []
+    monkeypatch.setattr(worker.logging, "basicConfig", lambda **kwargs: calls.append(kwargs))
+    monkeypatch.setattr(worker, "run_worker", lambda settings: calls.append(settings))
+
+    worker.main()
+
+    assert calls[0]["level"] == worker.logging.INFO
+    assert calls[1] is worker.WorkerSettings

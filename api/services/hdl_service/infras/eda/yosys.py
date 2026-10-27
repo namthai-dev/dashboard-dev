@@ -22,8 +22,11 @@ def _script(spec: ToolSpec) -> str:
     if not spec.top_module:
         raise ValueError("Yosys synthesis requires a top module")
     sources = " ".join(spec.sources)
+    # Elaboration would execute testbench system tasks such as $finish, which
+    # aborts Yosys before synthesis; deferring compilation to `hierarchy` skips
+    # anything outside the top module's hierarchy.
     return (
-        f"read_verilog -sv {sources}; "
+        f"read_verilog -sv -defer {sources}; "
         f"hierarchy -top {spec.top_module}; "
         f"synth -top {spec.top_module}; "
         f"write_json {_NETLIST_PATH}"

@@ -109,5 +109,13 @@ class WorkerSettings:
     on_startup = startup
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Configure INFO logging and run the worker until it is stopped."""
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
     run_worker(WorkerSettings)
+
+
+if __name__ == "__main__":
+    main()

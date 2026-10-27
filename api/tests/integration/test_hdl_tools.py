@@ -95,7 +95,7 @@ async def test_real_toolchain_compile_simulate_synthesize_and_render(tmp_path):
     synthesis = await YosysSynthesizer().synthesize(
         ToolSpec(
             workdir=workdir,
-            sources=["top.sv"],
+            sources=["top.sv", "tb.sv"],
             top_module="top",
             output_dir=output_dir,
             limits=LIMITS,
