@@ -1,4 +1,4 @@
-from services.hdl_service.apps.errors import StorageFailure
+from services.hdl_service.apps.errors import StorageFailure, TooManyFiles
 from tests.conftest import auth_headers, create_workspace
 
 
@@ -270,6 +270,25 @@ def test_rename_under_existing_file_conflicts_and_changes_nothing(client):
     ).json()
     assert unchanged["path"] == "x.sv"
     assert unchanged["version"] == 1
+
+
+def test_rename_at_file_limit_conflicts(client, repository):
+    workspace_id = create_workspace(client)
+    headers = auth_headers()
+    file = client.post(
+        f"/api/v1/workspaces/{workspace_id}/files",
+        json={"path": "rtl/top.sv", "kind": "FILE", "content": "module top; endmodule"},
+        headers=headers,
+    ).json()
+    repository.update_file_error = TooManyFiles()
+
+    response = client.patch(
+        f"/api/v1/workspaces/{workspace_id}/files/{file['id']}",
+        json={"path": "lib/top.sv", "expected_version": 1},
+        headers=headers,
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Workspace limit exceeded"
 
 
 def test_delete_file_returns_204(client):

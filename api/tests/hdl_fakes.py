@@ -37,6 +37,7 @@ class FakeHdlRepository:
         self.workspaces: dict[UUID, Workspace] = {}
         self.files: dict[UUID, FileRecord] = {}
         self.revisions: dict[UUID, RevisionDetail] = {}
+        self.update_file_error: Exception | None = None
         self._tick = 0
 
     def _now(self) -> datetime:
@@ -263,6 +264,9 @@ class FakeHdlRepository:
         expected_version: int,
         updated_by_user_id: UUID,
     ) -> FileRecord | None:
+        if self.update_file_error is not None:
+            raise self.update_file_error
+
         record = await self.get_file(workspace_id, file_id)
         if record is None:
             return None

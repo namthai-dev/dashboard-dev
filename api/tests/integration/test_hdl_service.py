@@ -491,6 +491,45 @@ def test_rename_creates_parents_and_rejects_file_ancestor(migrated_schema) -> No
     asyncio.run(run())
 
 
+def test_rename_at_file_limit_conflicts(migrated_schema) -> None:
+    async def run() -> None:
+        async with session_context() as session:
+            repository = SqlAlchemyHdlRepository(session, 2, 10485760)
+            workspace = await repository.add_workspace(
+                uuid4(), f"workspace-{uuid4()}", None, uuid4()
+            )
+            user_id = uuid4()
+            file = await repository.add_file(
+                uuid4(),
+                workspace.id,
+                "rtl/top.sv",
+                FileKind.FILE,
+                FileLanguage.SYSTEMVERILOG,
+                "a" * 64,
+                1,
+                user_id,
+            )
+
+            with pytest.raises(TooManyFiles):
+                await repository.update_file(
+                    workspace.id,
+                    file.id,
+                    "lib/top.sv",
+                    "a" * 64,
+                    1,
+                    FileLanguage.SYSTEMVERILOG,
+                    1,
+                    user_id,
+                )
+
+            unchanged = await repository.get_file(workspace.id, file.id)
+            assert unchanged is not None
+            assert unchanged.path == "rtl/top.sv"
+            assert unchanged.version == 1
+
+    asyncio.run(run())
+
+
 def test_workspace_detail_counts_manifest_files(migrated_schema) -> None:
     async def run() -> None:
         async with session_context() as session:

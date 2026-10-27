@@ -327,7 +327,7 @@ async def update_file(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="File version conflict"
         ) from error
-    except WorkspaceTooLarge as error:
+    except (TooManyFiles, WorkspaceTooLarge) as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Workspace limit exceeded"
         ) from error
