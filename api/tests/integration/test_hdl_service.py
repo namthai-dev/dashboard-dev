@@ -422,6 +422,75 @@ def test_file_limits_and_parent_file_conflict(migrated_schema) -> None:
     asyncio.run(run())
 
 
+def test_rename_creates_parents_and_rejects_file_ancestor(migrated_schema) -> None:
+    async def run() -> None:
+        async with session_context() as session:
+            repository = SqlAlchemyHdlRepository(session, 1000, 10485760)
+            workspace = await repository.add_workspace(
+                uuid4(), f"workspace-{uuid4()}", None, uuid4()
+            )
+            user_id = uuid4()
+            sha256 = "a" * 64
+
+            file = await repository.add_file(
+                uuid4(),
+                workspace.id,
+                "rtl/top.sv",
+                FileKind.FILE,
+                FileLanguage.SYSTEMVERILOG,
+                sha256,
+                1,
+                user_id,
+            )
+            renamed = await repository.update_file(
+                workspace.id,
+                file.id,
+                "lib/top.sv",
+                sha256,
+                1,
+                FileLanguage.SYSTEMVERILOG,
+                1,
+                user_id,
+            )
+            assert renamed is not None
+            assert renamed.path == "lib/top.sv"
+            assert [record.path for record in await repository.list_files(workspace.id)] == [
+                "lib",
+                "lib/top.sv",
+                "rtl",
+            ]
+
+            other = await repository.add_file(
+                uuid4(),
+                workspace.id,
+                "x.sv",
+                FileKind.FILE,
+                FileLanguage.VERILOG,
+                sha256,
+                1,
+                user_id,
+            )
+            with pytest.raises(PathConflict):
+                await repository.update_file(
+                    workspace.id,
+                    other.id,
+                    "lib/top.sv/child.sv",
+                    "b" * 64,
+                    1,
+                    FileLanguage.SYSTEMVERILOG,
+                    1,
+                    user_id,
+                )
+
+            unchanged = await repository.get_file(workspace.id, other.id)
+            assert unchanged is not None
+            assert unchanged.path == "x.sv"
+            assert unchanged.version == 1
+            assert await repository.get_file(workspace.id, file.id) is not None
+
+    asyncio.run(run())
+
+
 def test_workspace_detail_counts_manifest_files(migrated_schema) -> None:
     async def run() -> None:
         async with session_context() as session:

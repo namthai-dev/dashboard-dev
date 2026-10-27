@@ -338,28 +338,66 @@ class SqlAlchemyHdlRepository:
         if current_total - model.size_bytes + size_bytes > self._max_workspace_bytes:
             raise WorkspaceTooLarge
 
-        result = await self._session.execute(
-            update(FileModel)
-            .where(
-                FileModel.id == file_id,
+        parents = _parent_paths(path)
+        rows = await self._session.scalars(
+            select(FileModel).where(
                 FileModel.workspace_id == workspace_id,
-                FileModel.version == expected_version,
+                FileModel.path.in_(parents),
             )
-            .values(
-                path=path,
-                content_sha256=content_sha256,
-                size_bytes=size_bytes,
-                language=language,
-                version=FileModel.version + 1,
+        )
+        existing = {row.path: row for row in rows}
+        new_parents = []
+        for parent in parents:
+            row = existing.get(parent)
+            if row is None:
+                new_parents.append(parent)
+            elif row.kind == FileKind.FILE:
+                raise PathConflict
+
+        if new_parents:
+            row_count = await self._session.scalar(
+                select(func.count(FileModel.id)).where(
+                    FileModel.workspace_id == workspace_id
+                )
+            )
+            if row_count + len(new_parents) > self._max_files:
+                raise TooManyFiles
+
+        self._session.add_all(
+            FileModel(
+                workspace_id=workspace_id,
+                path=parent,
+                kind=FileKind.DIR,
+                language=None,
+                content_sha256=None,
+                size_bytes=0,
                 updated_by_user_id=updated_by_user_id,
             )
-            .execution_options(synchronize_session=False)
+            for parent in new_parents
         )
-        if result.rowcount == 0:
-            await self._session.rollback()
-            return None
 
         try:
+            await self._session.flush()
+            result = await self._session.execute(
+                update(FileModel)
+                .where(
+                    FileModel.id == file_id,
+                    FileModel.workspace_id == workspace_id,
+                    FileModel.version == expected_version,
+                )
+                .values(
+                    path=path,
+                    content_sha256=content_sha256,
+                    size_bytes=size_bytes,
+                    language=language,
+                    version=FileModel.version + 1,
+                    updated_by_user_id=updated_by_user_id,
+                )
+                .execution_options(synchronize_session=False)
+            )
+            if result.rowcount == 0:
+                await self._session.rollback()
+                return None
             await self._session.commit()
         except IntegrityError as error:
             await self._session.rollback()

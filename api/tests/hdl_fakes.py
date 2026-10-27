@@ -270,6 +270,20 @@ class FakeHdlRepository:
             raise DirectoryImmutable
         if record.version != expected_version:
             return None
+
+        existing = {
+            file.path: file
+            for file in self.files.values()
+            if file.workspace_id == workspace_id
+        }
+        new_parents = []
+        for parent in _parent_paths(path):
+            row = existing.get(parent)
+            if row is None:
+                new_parents.append(parent)
+            elif row.kind == FileKind.FILE:
+                raise PathConflict
+
         if any(
             file.workspace_id == workspace_id
             and file.path == path
@@ -277,6 +291,23 @@ class FakeHdlRepository:
             for file in self.files.values()
         ):
             raise DuplicatePath
+
+        now = self._now()
+        for parent in new_parents:
+            directory = FileRecord(
+                id=uuid4(),
+                workspace_id=workspace_id,
+                path=parent,
+                kind=FileKind.DIR,
+                language=None,
+                content_sha256=None,
+                size_bytes=0,
+                version=1,
+                created_at=now,
+                updated_at=now,
+                updated_by_user_id=updated_by_user_id,
+            )
+            self.files[directory.id] = directory
 
         updated = replace(
             record,

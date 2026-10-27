@@ -209,6 +209,69 @@ def test_rename_file_rederives_language_and_keeps_content(client):
     assert renamed.json()["version"] == 2
 
 
+def test_rename_file_creates_missing_parent_directories(client):
+    workspace_id = create_workspace(client)
+    headers = auth_headers()
+    file = client.post(
+        f"/api/v1/workspaces/{workspace_id}/files",
+        json={"path": "rtl/top.sv", "kind": "FILE", "content": "module top; endmodule"},
+        headers=headers,
+    ).json()
+
+    renamed = client.patch(
+        f"/api/v1/workspaces/{workspace_id}/files/{file['id']}",
+        json={"path": "lib/top.sv", "expected_version": 1},
+        headers=headers,
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["path"] == "lib/top.sv"
+
+    paths = {
+        item["path"]
+        for item in client.get(
+            f"/api/v1/workspaces/{workspace_id}/files", headers=headers
+        ).json()
+    }
+    assert {"lib", "lib/top.sv"} <= paths
+
+
+def test_rename_under_existing_file_conflicts_and_changes_nothing(client):
+    workspace_id = create_workspace(client)
+    headers = auth_headers()
+    client.post(
+        f"/api/v1/workspaces/{workspace_id}/files",
+        json={"path": "rtl/top.sv", "kind": "FILE", "content": "module top; endmodule"},
+        headers=headers,
+    )
+    other = client.post(
+        f"/api/v1/workspaces/{workspace_id}/files",
+        json={"path": "x.sv", "kind": "FILE", "content": "module x; endmodule"},
+        headers=headers,
+    ).json()
+
+    response = client.patch(
+        f"/api/v1/workspaces/{workspace_id}/files/{other['id']}",
+        json={"path": "rtl/top.sv/child.sv", "expected_version": 1},
+        headers=headers,
+    )
+    assert response.status_code == 409
+
+    paths = [
+        item["path"]
+        for item in client.get(
+            f"/api/v1/workspaces/{workspace_id}/files", headers=headers
+        ).json()
+    ]
+    assert "x.sv" in paths
+    assert "rtl/top.sv/child.sv" not in paths
+
+    unchanged = client.get(
+        f"/api/v1/workspaces/{workspace_id}/files/{other['id']}", headers=headers
+    ).json()
+    assert unchanged["path"] == "x.sv"
+    assert unchanged["version"] == 1
+
+
 def test_delete_file_returns_204(client):
     workspace_id = create_workspace(client)
     headers = auth_headers()
