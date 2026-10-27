@@ -677,8 +677,9 @@ All are inside `RequireAuth` → `AppShell`.
 - New `web/src/services/workspaces.ts` and `web/src/services/jobs.ts` wrap `request`
   and `requestBlob`.
 - New types in `web/src/types/index.ts`: `Workspace`, `WorkspaceDetail`, `WorkspaceFile`,
-  `WorkspaceFileDetail`, `Revision`, `RevisionFile`, `Job`, `JobDetail`, `JobArtifact`,
-  `Waveform`, and their inputs.
+  `WorkspaceFileDetail`, `WorkspaceRevision`, `WorkspaceRevisionFile`, `Job`, `JobDetail`,
+  `JobArtifact`, `Waveform`, and their inputs. HDL revision types use the `Workspace`
+  prefix so they do not collide with the existing RTL `Revision`/`RevisionDetail` types.
 - Pages use `useApiQuery` and refetch after mutations. The job page polls every two
   seconds while the status is `QUEUED` or `RUNNING`.
 - 409 responses on file saves surface a "changed elsewhere" banner and reload the file.

@@ -1406,7 +1406,7 @@ and `RUN npm install -g netlistsvg@1.0.2`, creates `appuser`, and ends with
 `docker-compose.yml` adds `REDIS_URL: redis://redis:6379` to `api` and a `worker` service
 with `build: {context: ./api, dockerfile: Dockerfile.worker}`, the shared `DATABASE_URL`,
 `AUTH_SECRET_KEY`, `MINIO_*`, `REDIS_URL`, `HDL_*` overrides if desired, and
-`depends_on` Postgres healthy and Redis started.
+`depends_on` Postgres healthy, Redis started, and MinIO started.
 
 `Makefile` adds:
 
@@ -1454,7 +1454,7 @@ git commit -m "feat(hdl): add worker deployment and toolchain image"
 - Test: `web` typecheck
 
 **Interfaces:**
-- Produces: TypeScript types `Workspace`, `WorkspaceDetail`, `WorkspaceFile`, `WorkspaceFileDetail`, `Revision`, `RevisionFile`, `Job`, `JobDetail`, `JobArtifact`, `Waveform`, `WaveformSignal`, and input interfaces; service functions listed in the spec.
+- Produces: TypeScript types `Workspace`, `WorkspaceDetail`, `WorkspaceFile`, `WorkspaceFileDetail`, `WorkspaceRevision`, `WorkspaceRevisionFile`, `Job`, `JobDetail`, `JobArtifact`, `Waveform`, `WaveformSignal`, and the input interfaces `CreateWorkspaceInput`, `UpdateWorkspaceInput`, `CreateWorkspaceFileInput`, `UpdateWorkspaceFileInput`, `CreateWorkspaceRevisionInput`, `CreateJobInput`. Names must not collide with the existing RTL `Revision`/`RevisionDetail`/`CreateRevisionInput` types.
 
 - [ ] **Step 1: Add the editor dependency**
 
@@ -1464,7 +1464,7 @@ Expected: `package.json` and `package-lock.json` updated.
 - [ ] **Step 2: Add the types and services**
 
 In `types/index.ts`, mirror the API shapes with snake_case fields:
-`Workspace`, `WorkspaceDetail`, `WorkspaceFileKind`, `WorkspaceFileLanguage`, `WorkspaceFile`, `WorkspaceFileDetail`, `RevisionFile`, `Revision`, `JobType`, `JobStatus`, `Job`, `JobDetail`, `JobArtifact`, `ArtifactKind`, `WaveformSignal`, `Waveform`, and the create/update inputs.
+`Workspace`, `WorkspaceDetail`, `WorkspaceFileKind`, `WorkspaceFileLanguage`, `WorkspaceFile`, `WorkspaceFileDetail`, `WorkspaceRevisionFile`, `WorkspaceRevision`, `JobType`, `JobStatus`, `Job`, `JobDetail`, `JobArtifact`, `ArtifactKind`, `WaveformSignal`, `Waveform`, and the create/update inputs named in the Interfaces block. Do not reuse the existing RTL `Revision`/`RevisionDetail`/`CreateRevisionInput` names.
 
 `services/workspaces.ts` exports:
 `listWorkspaces`, `createWorkspace`, `getWorkspace`, `updateWorkspace`, `listFiles`, `getFile`, `createFile`, `updateFile`, `deleteFile`, `listRevisions`, `createRevision`, `getRevision`, `downloadRevisionZip`, `downloadWorkspaceZip`.
