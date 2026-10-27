@@ -1,0 +1,134 @@
+from dataclasses import dataclass
+from pathlib import Path
+from typing import BinaryIO, Protocol
+from uuid import UUID
+
+from services.hdl_service.domains.entities import (
+    ArtifactKind,
+    Workspace,
+    WorkspaceDetail,
+)
+
+
+@dataclass(frozen=True)
+class JobLimits:
+    """Resource limits applied to a single EDA job."""
+
+    timeout_seconds: int
+    cpu_seconds: int
+    memory_bytes: int
+    fsize_bytes: int
+    max_procs: int
+    max_nofile: int
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    """Inputs a tool adapter needs to run one EDA step."""
+
+    workdir: Path
+    sources: list[str]
+    top_module: str | None
+    output_dir: Path
+    limits: JobLimits
+
+
+@dataclass(frozen=True)
+class GeneratedFile:
+    """A file a tool produced, described relative to the workspace."""
+
+    kind: ArtifactKind
+    path: str
+    filename: str
+    content_type: str
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    """The outcome of one tool invocation."""
+
+    tool_name: str
+    tool_version: str | None
+    command: str
+    exit_code: int
+    log: str
+    generated: list[GeneratedFile]
+
+
+class Compiler(Protocol):
+    """Compiles a workspace revision's sources."""
+
+    async def compile(self, spec: ToolSpec) -> ToolResult: ...
+
+
+class Simulator(Protocol):
+    """Runs a compiled revision's simulation."""
+
+    async def simulate(self, spec: ToolSpec) -> ToolResult: ...
+
+
+class Synthesizer(Protocol):
+    """Synthesizes a workspace revision into a netlist."""
+
+    async def synthesize(self, spec: ToolSpec) -> ToolResult: ...
+
+
+class SchematicRenderer(Protocol):
+    """Renders a synthesized netlist into an SVG schematic."""
+
+    async def render(
+        self, workdir: Path, netlist_path: str, limits: JobLimits
+    ) -> ToolResult: ...
+
+
+@dataclass(frozen=True)
+class Toolchain:
+    """The EDA adapters injected into the worker's job function."""
+
+    compiler: Compiler
+    simulator: Simulator
+    synthesizer: Synthesizer
+    renderer: SchematicRenderer
+
+
+class HdlRepository(Protocol):
+    """Persistence port for HDL workspaces and their contents."""
+
+    async def add_workspace(
+        self,
+        project_id: UUID,
+        name: str,
+        description: str | None,
+        created_by_user_id: UUID,
+    ) -> Workspace: ...
+
+    async def list_workspaces(self, project_id: UUID) -> list[Workspace]: ...
+
+    async def get_workspace(self, workspace_id: UUID) -> WorkspaceDetail | None: ...
+
+    async def update_workspace(
+        self,
+        workspace_id: UUID,
+        name: str,
+        description: str | None,
+        top_module: str | None,
+        simulation_top_module: str | None,
+    ) -> WorkspaceDetail | None: ...
+
+
+class HdlStorage(Protocol):
+    """Object storage port for workspace content and revision manifests."""
+
+    def put(self, key: str, data: BinaryIO, length: int, content_type: str) -> None: ...
+
+    def open(self, key: str) -> BinaryIO: ...
+
+    def remove(self, key: str) -> None: ...
+
+
+class JobQueue(Protocol):
+    """Queue port used to hand jobs to background workers."""
+
+    async def enqueue(self, job_id: UUID) -> None: ...
+
+    async def abort(self, job_id: UUID) -> bool: ...
