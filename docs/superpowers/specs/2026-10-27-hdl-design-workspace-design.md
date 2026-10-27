@@ -581,7 +581,8 @@ class SchematicRenderer(Protocol):
 ```
 
 `ToolSpec` carries the working directory, the ordered source paths (`.v`/`.sv` only),
-include paths, the top module, and the output directory. `ToolResult` carries the tool
+the top module, and the output directory. Include files resolve relative to the working
+directory, so there is no separate include-path field. `ToolResult` carries the tool
 name, version line, exact command, exit code, captured log, and generated files as
 `(kind, relative_path, content_type)` tuples.
 
