@@ -30,7 +30,7 @@ dev = [
 testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
-markers = ["integration: requires PostgreSQL and MinIO (set RUN_INTEGRATION=1)"]
+markers = ["integration: requires PostgreSQL/MinIO (set RUN_INTEGRATION=1); EDA tool tests also require RUN_EDA=1"]
 
 [tool.ruff]
 line-length = 100

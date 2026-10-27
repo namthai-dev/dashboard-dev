@@ -12,3 +12,4 @@ def test_worker_settings_abort_and_queue():
 def test_worker_registers_one_function():
     functions = worker.WorkerSettings.functions
     assert [item.name for item in functions] == ["run_hdl_job"]
+    assert functions[0].timeout_s == worker.HDL_JOB_TIMEOUT_SECONDS * 3

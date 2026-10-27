@@ -96,8 +96,10 @@ async def startup(ctx: dict) -> None:
 class WorkerSettings:
     """arq worker configuration for the HDL job queue."""
 
+    # A job runs at most two tool invocations (compile+vvp or yosys+netlistsvg)
+    # plus two 5 s version probes, so the backstop must exceed the per-tool budget.
     functions: ClassVar[list[Function]] = [
-        func(run_hdl_job, timeout=HDL_JOB_TIMEOUT_SECONDS + 60, max_tries=1)
+        func(run_hdl_job, timeout=HDL_JOB_TIMEOUT_SECONDS * 3, max_tries=1)
     ]
     redis_settings = RedisSettings.from_dsn(REDIS_URL)
     queue_name = HDL_QUEUE_NAME
