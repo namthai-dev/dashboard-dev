@@ -1,11 +1,11 @@
-import asyncio
+import dataclasses
 import shlex
 
+from services.hdl_service.apps.errors import ToolTimeout
 from services.hdl_service.apps.ports import (
     TOOL_LOG_NAME,
     Compiler,
     GeneratedFile,
-    JobLimits,
     ToolResult,
     ToolSpec,
 )
@@ -14,6 +14,8 @@ from services.hdl_service.infras.eda.process import run_tool
 
 TOOL_NAME = "icarus"
 _COMPILED_NAME = "compiled.vvp"
+_VERSION_LOG_NAME = "version.log"
+_VERSION_TIMEOUT_SECONDS = 5
 _VCD_CONTENT_TYPE = "text/plain"
 _MAX_VCD_FILES = 5
 _IGNORED_SOURCE_SUFFIXES = (".vh", ".svh")
@@ -41,29 +43,24 @@ def _log_text(spec: ToolSpec) -> str:
     return (spec.workdir / TOOL_LOG_NAME).read_text(encoding="utf-8", errors="replace")
 
 
-async def _tool_version(limits: JobLimits) -> str:
-    """Return iverilog's first version line, or ``"unknown"`` if the probe fails."""
+async def _tool_version(spec: ToolSpec) -> str:
+    """Return iverilog's first non-empty version line, or ``"unknown"`` on failure.
+
+    The probe runs through ``run_tool`` so a cancelled or timed-out probe is
+    killed and reaped like any other tool; ``CancelledError`` is not swallowed.
+    """
+    probe_limits = dataclasses.replace(
+        spec.limits, timeout_seconds=_VERSION_TIMEOUT_SECONDS
+    )
+    log_path = spec.workdir / _VERSION_LOG_NAME
     try:
-        process = await asyncio.create_subprocess_exec(
-            "iverilog",
-            "-V",
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT,
-        )
-    except OSError:
+        await run_tool(["iverilog", "-V"], spec.workdir, log_path, probe_limits)
+        lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        return next((line.strip() for line in lines if line.strip()), "unknown")
+    except (ToolTimeout, OSError):
         return "unknown"
-    try:
-        output, _ = await asyncio.wait_for(
-            process.communicate(), timeout=limits.timeout_seconds
-        )
-    except TimeoutError:
-        process.kill()
-        await process.wait()
-        return "unknown"
-    if process.returncode != 0:
-        return "unknown"
-    lines = output.decode("utf-8", errors="replace").splitlines()
-    return lines[0].strip() if lines and lines[0].strip() else "unknown"
+    finally:
+        log_path.unlink(missing_ok=True)
 
 
 def _discover_vcds(spec: ToolSpec) -> list[GeneratedFile]:
@@ -96,7 +93,7 @@ class IcarusCompiler:
         """Run ``iverilog`` on the spec's sources and return its outcome."""
         args = _compile_args(spec)
         log_path = spec.workdir / TOOL_LOG_NAME
-        tool_version = await _tool_version(spec.limits)
+        tool_version = await _tool_version(spec)
         exit_code = await run_tool(args, spec.workdir, log_path, spec.limits)
         return ToolResult(
             tool_name=TOOL_NAME,
@@ -124,7 +121,9 @@ class IcarusSimulator:
         exit_code = await run_tool(
             args, spec.workdir, spec.workdir / TOOL_LOG_NAME, spec.limits
         )
-        log = compiled.log + _log_text(spec)
+        simulation_log = _log_text(spec)
+        separator = "\n" if compiled.log and simulation_log else ""
+        log = f"{compiled.log}{separator}{simulation_log}"
         generated = _discover_vcds(spec)
         if not generated:
             log += _NO_VCD_HINT
