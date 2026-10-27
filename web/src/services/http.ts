@@ -122,6 +122,10 @@ export async function request<T>(
 ): Promise<T> {
   const response = await send(path, options);
 
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
   return (await response.json()) as T;
 }
 
