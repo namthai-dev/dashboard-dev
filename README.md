@@ -266,10 +266,12 @@ keep one request bounded:
 - 50 MiB per waveform file (`HDL_MAX_WAVEFORM_BYTES`)
 - 256 signals (`HDL_MAX_WAVEFORM_SIGNALS`)
 - 200 000 value changes (`HDL_MAX_WAVEFORM_CHANGES`)
-- 65 536 bits maximum declared width (fixed in the parser)
+- 4 096 bits maximum declared width (fixed in the parser)
+- 8 MB of emitted value text (fixed in the parser)
 
 Signals and changes beyond the caps are dropped and the response reports
-`truncated: true`; a file above the byte cap is rejected with 413.
+`truncated: true`; a file above the byte cap is rejected with 413, and a declaration
+wider than the width cap is rejected with 422.
 
 ### Configuration
 
