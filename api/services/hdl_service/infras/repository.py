@@ -1,4 +1,5 @@
 from dataclasses import asdict
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import delete, func, select, update
@@ -16,10 +17,16 @@ from services.hdl_service.apps.errors import (
     WorkspaceTooLarge,
 )
 from services.hdl_service.domains.entities import (
+    ArtifactKind,
     DeleteOutcome,
     FileKind,
     FileLanguage,
     FileRecord,
+    Job,
+    JobArtifact,
+    JobDetail,
+    JobStatus,
+    JobType,
     RevisionDetail,
     RevisionFile,
     RevisionSummary,
@@ -28,6 +35,8 @@ from services.hdl_service.domains.entities import (
 )
 from services.hdl_service.infras.models import (
     FileModel,
+    JobArtifactModel,
+    JobModel,
     WorkspaceModel,
     WorkspaceRevisionModel,
 )
@@ -133,6 +142,47 @@ def _revision_detail(model: WorkspaceRevisionModel) -> RevisionDetail:
     return RevisionDetail(
         **asdict(_revision_summary(model)),
         files=[_revision_file(entry) for entry in model.manifest["files"]],
+    )
+
+
+def _job(model: JobModel, revision_sequence: int) -> Job:
+    return Job(
+        id=model.id,
+        workspace_id=model.workspace_id,
+        revision_id=model.revision_id,
+        revision_sequence=revision_sequence,
+        job_type=JobType(model.job_type),
+        status=JobStatus(model.status),
+        tool_name=model.tool_name,
+        tool_version=model.tool_version,
+        command=model.command,
+        top_module=model.top_module,
+        exit_code=model.exit_code,
+        error_message=model.error_message,
+        created_by_user_id=model.created_by_user_id,
+        created_at=model.created_at,
+        started_at=model.started_at,
+        finished_at=model.finished_at,
+    )
+
+
+def _artifact(model: JobArtifactModel) -> JobArtifact:
+    return JobArtifact(
+        id=model.id,
+        job_id=model.job_id,
+        kind=ArtifactKind(model.kind),
+        filename=model.filename,
+        content_type=model.content_type,
+        size_bytes=model.size_bytes,
+        sha256=model.sha256,
+        object_key=model.object_key,
+        created_at=model.created_at,
+    )
+
+
+def _job_row_select():
+    return select(JobModel, WorkspaceRevisionModel.sequence).join(
+        WorkspaceRevisionModel, JobModel.revision_id == WorkspaceRevisionModel.id
     )
 
 
@@ -548,3 +598,197 @@ class SqlAlchemyHdlRepository:
             )
         )
         return _revision_detail(model) if model is not None else None
+
+    async def _revision_sequence(self, revision_id: UUID) -> int:
+        sequence = await self._session.scalar(
+            select(WorkspaceRevisionModel.sequence).where(
+                WorkspaceRevisionModel.id == revision_id
+            )
+        )
+        return sequence
+
+    async def add_job(
+        self,
+        job_id: UUID,
+        workspace_id: UUID,
+        revision_id: UUID,
+        job_type: JobType,
+        tool_name: str,
+        top_module: str | None,
+        created_by_user_id: UUID,
+    ) -> Job:
+        model = JobModel(
+            id=job_id,
+            workspace_id=workspace_id,
+            revision_id=revision_id,
+            job_type=job_type.value,
+            status=JobStatus.QUEUED.value,
+            tool_name=tool_name,
+            top_module=top_module,
+            created_by_user_id=created_by_user_id,
+        )
+        self._session.add(model)
+        sequence = await self._revision_sequence(revision_id)
+        await self._session.commit()
+        await self._session.refresh(model)
+        return _job(model, sequence)
+
+    async def list_jobs(
+        self,
+        workspace_id: UUID,
+        job_type: JobType | None,
+        status: JobStatus | None,
+        revision_id: UUID | None,
+    ) -> list[Job]:
+        statement = _job_row_select().where(JobModel.workspace_id == workspace_id)
+        if job_type is not None:
+            statement = statement.where(JobModel.job_type == job_type.value)
+        if status is not None:
+            statement = statement.where(JobModel.status == status.value)
+        if revision_id is not None:
+            statement = statement.where(JobModel.revision_id == revision_id)
+        rows = await self._session.execute(
+            statement.order_by(JobModel.created_at.desc(), JobModel.id.desc())
+        )
+        return [_job(model, sequence) for model, sequence in rows]
+
+    async def get_job(self, job_id: UUID) -> JobDetail | None:
+        row = (
+            await self._session.execute(
+                _job_row_select().where(JobModel.id == job_id)
+            )
+        ).first()
+        if row is None:
+            return None
+        model, sequence = row
+        return JobDetail(
+            **asdict(_job(model, sequence)),
+            artifacts=await self.list_artifacts(job_id),
+        )
+
+    async def claim_job(self, job_id: UUID) -> Job | None:
+        result = await self._session.execute(
+            update(JobModel)
+            .where(
+                JobModel.id == job_id,
+                JobModel.status == JobStatus.QUEUED.value,
+            )
+            .values(status=JobStatus.RUNNING.value, started_at=func.now())
+            .returning(JobModel)
+            .execution_options(synchronize_session=False)
+        )
+        model = result.scalar_one_or_none()
+        if model is None:
+            await self._session.rollback()
+            return None
+        sequence = await self._revision_sequence(model.revision_id)
+        await self._session.commit()
+        return _job(model, sequence)
+
+    async def finish_job(
+        self,
+        job_id: UUID,
+        status: JobStatus,
+        tool_name: str,
+        tool_version: str | None,
+        command: str | None,
+        exit_code: int | None,
+        error_message: str | None,
+    ) -> bool:
+        result = await self._session.execute(
+            update(JobModel)
+            .where(
+                JobModel.id == job_id,
+                JobModel.status.in_(
+                    [JobStatus.QUEUED.value, JobStatus.RUNNING.value]
+                ),
+            )
+            .values(
+                status=status.value,
+                tool_name=tool_name,
+                tool_version=tool_version,
+                command=command,
+                exit_code=exit_code,
+                error_message=error_message,
+                finished_at=func.now(),
+            )
+            .execution_options(synchronize_session=False)
+        )
+        await self._session.commit()
+        return result.rowcount > 0
+
+    async def cancel_queued_job(self, job_id: UUID) -> Job | None:
+        result = await self._session.execute(
+            update(JobModel)
+            .where(
+                JobModel.id == job_id,
+                JobModel.status == JobStatus.QUEUED.value,
+            )
+            .values(
+                status=JobStatus.CANCELLED.value, finished_at=func.now()
+            )
+            .returning(JobModel)
+            .execution_options(synchronize_session=False)
+        )
+        model = result.scalar_one_or_none()
+        if model is None:
+            await self._session.rollback()
+            return None
+        sequence = await self._revision_sequence(model.revision_id)
+        await self._session.commit()
+        return _job(model, sequence)
+
+    async def mark_stale_jobs_failed(self, cutoff: datetime) -> int:
+        result = await self._session.execute(
+            update(JobModel)
+            .where(
+                JobModel.status == JobStatus.RUNNING.value,
+                JobModel.started_at < cutoff,
+            )
+            .values(
+                status=JobStatus.FAILED.value,
+                error_message="Worker restarted while the job was running",
+                finished_at=func.now(),
+            )
+            .execution_options(synchronize_session=False)
+        )
+        await self._session.commit()
+        return result.rowcount
+
+    async def add_artifact(
+        self,
+        artifact_id: UUID,
+        job_id: UUID,
+        kind: ArtifactKind,
+        filename: str,
+        content_type: str,
+        size_bytes: int,
+        sha256: str,
+        object_key: str,
+    ) -> JobArtifact:
+        model = JobArtifactModel(
+            id=artifact_id,
+            job_id=job_id,
+            kind=kind.value,
+            filename=filename,
+            content_type=content_type,
+            size_bytes=size_bytes,
+            sha256=sha256,
+            object_key=object_key,
+        )
+        self._session.add(model)
+        await self._session.commit()
+        await self._session.refresh(model)
+        return _artifact(model)
+
+    async def get_artifact(self, artifact_id: UUID) -> JobArtifact | None:
+        model = await self._session.get(JobArtifactModel, artifact_id)
+        return _artifact(model) if model is not None else None
+
+    async def list_artifacts(self, job_id: UUID) -> list[JobArtifact]:
+        models = await self._session.scalars(
+            select(JobArtifactModel)
+            .where(JobArtifactModel.job_id == job_id)
+            .order_by(JobArtifactModel.created_at, JobArtifactModel.id)
+        )
+        return [_artifact(model) for model in models]

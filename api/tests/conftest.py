@@ -6,8 +6,11 @@ from fastapi.testclient import TestClient
 from services.auth_service.security import create_access_token
 from services.hdl_service.bootstrap import create_app
 from services.hdl_service.infras.storage import get_hdl_storage
-from services.hdl_service.interfaces.http.dependencies import get_hdl_repository
-from tests.hdl_fakes import FakeHdlRepository, FakeHdlStorage
+from services.hdl_service.interfaces.http.dependencies import (
+    get_hdl_repository,
+    get_job_queue,
+)
+from tests.hdl_fakes import FakeHdlRepository, FakeHdlStorage, FakeJobQueue
 
 
 @pytest.fixture
@@ -21,10 +24,16 @@ def storage():
 
 
 @pytest.fixture
-def client(repository, storage):
+def queue():
+    return FakeJobQueue()
+
+
+@pytest.fixture
+def client(repository, storage, queue):
     app = create_app()
     app.dependency_overrides[get_hdl_repository] = lambda: repository
     app.dependency_overrides[get_hdl_storage] = lambda: storage
+    app.dependency_overrides[get_job_queue] = lambda: queue
     return TestClient(app)
 
 

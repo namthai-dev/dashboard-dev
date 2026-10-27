@@ -1,5 +1,6 @@
+import hashlib
 import io
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 from typing import BinaryIO
 from uuid import UUID, uuid4
@@ -9,15 +10,22 @@ from services.hdl_service.apps.errors import (
     DuplicatePath,
     EmptyWorkspace,
     PathConflict,
+    QueueUnavailable,
     WorkspaceNameConflict,
     WorkspaceNotFound,
     WorkspaceTooLarge,
 )
 from services.hdl_service.domains.entities import (
+    ArtifactKind,
     DeleteOutcome,
     FileKind,
     FileLanguage,
     FileRecord,
+    Job,
+    JobArtifact,
+    JobDetail,
+    JobStatus,
+    JobType,
     RevisionDetail,
     RevisionFile,
     RevisionSummary,
@@ -41,6 +49,8 @@ class FakeHdlRepository:
         self.workspaces: dict[UUID, Workspace] = {}
         self.files: dict[UUID, FileRecord] = {}
         self.revisions: dict[UUID, RevisionDetail] = {}
+        self.jobs: dict[UUID, Job] = {}
+        self.artifacts: dict[UUID, JobArtifact] = {}
         self.max_workspace_bytes = max_workspace_bytes
         self.update_file_error: Exception | None = None
         self._tick = 0
@@ -435,6 +445,246 @@ class FakeHdlRepository:
         if revision is None or revision.workspace_id != workspace_id:
             return None
         return revision
+
+    def seed_job(
+        self,
+        *,
+        workspace_id: UUID | None = None,
+        revision_id: UUID | None = None,
+        job_type: JobType = JobType.COMPILE,
+        status: JobStatus = JobStatus.QUEUED,
+        tool_name: str = "icarus",
+        top_module: str | None = None,
+    ) -> Job:
+        """Insert a job directly and return it."""
+        job = Job(
+            id=uuid4(),
+            workspace_id=workspace_id or uuid4(),
+            revision_id=revision_id or uuid4(),
+            revision_sequence=1,
+            job_type=JobType(job_type),
+            status=JobStatus(status),
+            tool_name=tool_name,
+            tool_version=None,
+            command=None,
+            top_module=top_module,
+            exit_code=None,
+            error_message=None,
+            created_by_user_id=uuid4(),
+            created_at=self._now(),
+            started_at=None,
+            finished_at=None,
+        )
+        self.jobs[job.id] = job
+        return job
+
+    def seed_job_status(self, job_id: UUID | str, status: str) -> None:
+        """Force a job's status for cancelling terminal-state tests."""
+        job_id = UUID(str(job_id))
+        job = self.jobs[job_id]
+        self.jobs[job_id] = replace(job, status=JobStatus(status))
+
+    def seed_artifact(
+        self,
+        job_id: UUID,
+        kind: str,
+        filename: str,
+        content_type: str,
+        data: bytes,
+        object_key: str | None = None,
+    ) -> JobArtifact:
+        """Insert an artifact row directly and return it."""
+        artifact = JobArtifact(
+            id=uuid4(),
+            job_id=job_id,
+            kind=ArtifactKind(kind),
+            filename=filename,
+            content_type=content_type,
+            size_bytes=len(data),
+            sha256=hashlib.sha256(data).hexdigest(),
+            object_key=object_key or f"hdl/jobs/{job_id}/{uuid4()}",
+            created_at=self._now(),
+        )
+        self.artifacts[artifact.id] = artifact
+        return artifact
+
+    async def add_job(
+        self,
+        job_id: UUID,
+        workspace_id: UUID,
+        revision_id: UUID,
+        job_type: JobType,
+        tool_name: str,
+        top_module: str | None,
+        created_by_user_id: UUID,
+    ) -> Job:
+        revision = self.revisions[revision_id]
+        job = Job(
+            id=job_id,
+            workspace_id=workspace_id,
+            revision_id=revision_id,
+            revision_sequence=revision.sequence,
+            job_type=JobType(job_type),
+            status=JobStatus.QUEUED,
+            tool_name=tool_name,
+            tool_version=None,
+            command=None,
+            top_module=top_module,
+            exit_code=None,
+            error_message=None,
+            created_by_user_id=created_by_user_id,
+            created_at=self._now(),
+            started_at=None,
+            finished_at=None,
+        )
+        self.jobs[job_id] = job
+        return job
+
+    async def list_jobs(
+        self,
+        workspace_id: UUID,
+        job_type: JobType | None,
+        status: JobStatus | None,
+        revision_id: UUID | None,
+    ) -> list[Job]:
+        jobs = [
+            job
+            for job in self.jobs.values()
+            if job.workspace_id == workspace_id
+            and (job_type is None or job.job_type == job_type)
+            and (status is None or job.status == status)
+            and (revision_id is None or job.revision_id == revision_id)
+        ]
+        return sorted(
+            jobs, key=lambda job: (job.created_at, job.id), reverse=True
+        )
+
+    async def get_job(self, job_id: UUID) -> JobDetail | None:
+        job = self.jobs.get(job_id)
+        if job is None:
+            return None
+        return JobDetail(
+            **asdict(job), artifacts=await self.list_artifacts(job_id)
+        )
+
+    async def claim_job(self, job_id: UUID) -> Job | None:
+        job = self.jobs.get(job_id)
+        if job is None or job.status != JobStatus.QUEUED:
+            return None
+        claimed = replace(
+            job, status=JobStatus.RUNNING, started_at=self._now()
+        )
+        self.jobs[job_id] = claimed
+        return claimed
+
+    async def finish_job(
+        self,
+        job_id: UUID,
+        status: JobStatus,
+        tool_name: str,
+        tool_version: str | None,
+        command: str | None,
+        exit_code: int | None,
+        error_message: str | None,
+    ) -> bool:
+        job = self.jobs.get(job_id)
+        if job is None or job.status not in (JobStatus.QUEUED, JobStatus.RUNNING):
+            return False
+        self.jobs[job_id] = replace(
+            job,
+            status=JobStatus(status),
+            tool_name=tool_name,
+            tool_version=tool_version,
+            command=command,
+            exit_code=exit_code,
+            error_message=error_message,
+            finished_at=self._now(),
+        )
+        return True
+
+    async def cancel_queued_job(self, job_id: UUID) -> Job | None:
+        job = self.jobs.get(job_id)
+        if job is None or job.status != JobStatus.QUEUED:
+            return None
+        cancelled = replace(
+            job, status=JobStatus.CANCELLED, finished_at=self._now()
+        )
+        self.jobs[job_id] = cancelled
+        return cancelled
+
+    async def mark_stale_jobs_failed(self, cutoff: datetime) -> int:
+        stale = [
+            job
+            for job in self.jobs.values()
+            if job.status == JobStatus.RUNNING
+            and job.started_at is not None
+            and job.started_at < cutoff
+        ]
+        for job in stale:
+            self.jobs[job.id] = replace(
+                job,
+                status=JobStatus.FAILED,
+                error_message="Worker restarted while the job was running",
+                finished_at=self._now(),
+            )
+        return len(stale)
+
+    async def add_artifact(
+        self,
+        artifact_id: UUID,
+        job_id: UUID,
+        kind: ArtifactKind,
+        filename: str,
+        content_type: str,
+        size_bytes: int,
+        sha256: str,
+        object_key: str,
+    ) -> JobArtifact:
+        artifact = JobArtifact(
+            id=artifact_id,
+            job_id=job_id,
+            kind=ArtifactKind(kind),
+            filename=filename,
+            content_type=content_type,
+            size_bytes=size_bytes,
+            sha256=sha256,
+            object_key=object_key,
+            created_at=self._now(),
+        )
+        self.artifacts[artifact_id] = artifact
+        return artifact
+
+    async def get_artifact(self, artifact_id: UUID) -> JobArtifact | None:
+        return self.artifacts.get(artifact_id)
+
+    async def list_artifacts(self, job_id: UUID) -> list[JobArtifact]:
+        return sorted(
+            (
+                artifact
+                for artifact in self.artifacts.values()
+                if artifact.job_id == job_id
+            ),
+            key=lambda artifact: (artifact.created_at, artifact.id),
+        )
+
+
+class FakeJobQueue:
+    """In-memory queue implementing the JobQueue port."""
+
+    def __init__(self) -> None:
+        self.enqueued: list[str] = []
+        self.aborted: list[str] = []
+        self.fail_enqueue = False
+        self.abort_result = True
+
+    async def enqueue(self, job_id: UUID) -> None:
+        if self.fail_enqueue:
+            raise QueueUnavailable
+        self.enqueued.append(str(job_id))
+
+    async def abort(self, job_id: UUID) -> bool:
+        self.aborted.append(str(job_id))
+        return self.abort_result
 
 
 class FakeHdlStorage:

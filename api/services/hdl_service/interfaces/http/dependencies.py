@@ -6,8 +6,15 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.hdl_service.apps.ports import HdlRepository, HdlStorage, JobLimits
+from services.hdl_service.apps.ports import (
+    HdlRepository,
+    HdlStorage,
+    JobLimits,
+    JobQueue,
+    WaveformLimits,
+)
 from services.hdl_service.infras.database import get_session
+from services.hdl_service.infras.queue import get_job_queue
 from services.hdl_service.infras.repository import SqlAlchemyHdlRepository
 from services.hdl_service.infras.storage import get_hdl_storage
 from services.hdl_service.settings import (
@@ -21,6 +28,9 @@ from services.hdl_service.settings import (
     HDL_JOB_TIMEOUT_SECONDS,
     HDL_MAX_FILES,
     HDL_MAX_SOURCE_BYTES,
+    HDL_MAX_WAVEFORM_BYTES,
+    HDL_MAX_WAVEFORM_CHANGES,
+    HDL_MAX_WAVEFORM_SIGNALS,
     HDL_MAX_WORKSPACE_BYTES,
 )
 
@@ -37,6 +47,20 @@ def get_hdl_repository(session: SessionDep) -> HdlRepository:
 HdlRepositoryDep = Annotated[HdlRepository, Depends(get_hdl_repository)]
 
 HdlStorageDep = Annotated[HdlStorage, Depends(get_hdl_storage)]
+
+JobQueueDep = Annotated[JobQueue, Depends(get_job_queue)]
+
+
+def get_waveform_limits() -> WaveformLimits:
+    """Return the byte, signal, and change caps applied to waveforms."""
+    return WaveformLimits(
+        max_bytes=HDL_MAX_WAVEFORM_BYTES,
+        max_signals=HDL_MAX_WAVEFORM_SIGNALS,
+        max_changes=HDL_MAX_WAVEFORM_CHANGES,
+    )
+
+
+WaveformLimitsDep = Annotated[WaveformLimits, Depends(get_waveform_limits)]
 
 
 def get_hdl_max_source_bytes() -> int:

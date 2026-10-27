@@ -4,7 +4,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from services.hdl_service.domains.entities import FileKind, FileLanguage
+from services.hdl_service.domains.entities import (
+    ArtifactKind,
+    FileKind,
+    FileLanguage,
+    JobStatus,
+    JobType,
+)
 
 WorkspaceName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
@@ -130,3 +136,72 @@ class WorkspaceDetailResponse(WorkspaceResponse):
     file_count: int
     revision_count: int
     latest_revision: RevisionSummaryResponse | None
+
+
+class JobCreate(BaseModel):
+    """Fields submitted when queueing an EDA job."""
+
+    job_type: JobType
+    revision_id: UUID
+
+
+class JobArtifactResponse(BaseModel):
+    """Public representation of an artifact produced by a job."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    job_id: UUID
+    kind: ArtifactKind
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    created_at: datetime
+
+
+class JobResponse(BaseModel):
+    """Public representation of an EDA job."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    workspace_id: UUID
+    revision_id: UUID
+    revision_sequence: int
+    job_type: JobType
+    status: JobStatus
+    tool_name: str
+    tool_version: str | None
+    command: str | None
+    top_module: str | None
+    exit_code: int | None
+    error_message: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class JobDetailResponse(JobResponse):
+    """A job with the artifacts it produced."""
+
+    artifacts: list[JobArtifactResponse]
+
+
+class WaveformSignalResponse(BaseModel):
+    """One VCD signal with its value changes."""
+
+    id: str
+    name: str
+    scope: str
+    width: int
+    changes: list[tuple[int, str]]
+
+
+class WaveformResponse(BaseModel):
+    """Parsed VCD content bounded by the configured caps."""
+
+    timescale: str
+    end_time: int
+    truncated: bool
+    signals: list[WaveformSignalResponse]

@@ -1,8 +1,9 @@
-from typing import BinaryIO
+from typing import Annotated, BinaryIO
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
 from services.hdl_service.apps.errors import (
     DirectoryImmutable,
@@ -12,10 +13,17 @@ from services.hdl_service.apps.errors import (
     FileNotFound,
     FileTooLarge,
     FileVersionConflict,
+    InvalidWaveform,
+    JobNotCancellable,
+    JobNotFound,
     PathConflict,
+    QueueUnavailable,
     RevisionNotFound,
+    RevisionSourceMissing,
     StorageFailure,
     TooManyFiles,
+    TopModuleRequired,
+    WaveformTooLarge,
     WorkspaceNameConflict,
     WorkspaceNotFound,
     WorkspaceTooLarge,
@@ -35,6 +43,19 @@ from services.hdl_service.apps.files import (
 from services.hdl_service.apps.files import (
     update_file as update_file_use_case,
 )
+from services.hdl_service.apps.jobs import (
+    cancel_job as cancel_job_use_case,
+)
+from services.hdl_service.apps.jobs import (
+    create_job as create_job_use_case,
+)
+from services.hdl_service.apps.jobs import (
+    get_job as get_job_use_case,
+)
+from services.hdl_service.apps.jobs import (
+    list_jobs as list_jobs_use_case,
+)
+from services.hdl_service.apps.ports import HdlStorage
 from services.hdl_service.apps.revisions import (
     create_revision as create_revision_use_case,
 )
@@ -50,6 +71,7 @@ from services.hdl_service.apps.revisions import (
 from services.hdl_service.apps.revisions import (
     list_revisions as list_revisions_use_case,
 )
+from services.hdl_service.apps.waveform import Waveform, parse_vcd
 from services.hdl_service.apps.workspaces import (
     create_workspace as create_workspace_use_case,
 )
@@ -62,21 +84,29 @@ from services.hdl_service.apps.workspaces import (
 from services.hdl_service.apps.workspaces import (
     update_workspace as update_workspace_use_case,
 )
+from services.hdl_service.domains.entities import ArtifactKind, JobStatus, JobType
 from services.hdl_service.domains.paths import InvalidIdentifier, InvalidPath, validate_identifier
 from services.hdl_service.interfaces.http.dependencies import (
     CurrentUserId,
     HdlRepositoryDep,
     HdlStorageDep,
+    JobQueueDep,
     MaxSourceBytesDep,
+    WaveformLimitsDep,
 )
 from services.hdl_service.interfaces.http.schemas import (
     FileCreate,
     FileDetailResponse,
     FileSummaryResponse,
     FileUpdate,
+    JobCreate,
+    JobDetailResponse,
+    JobResponse,
     RevisionCreate,
     RevisionDetailResponse,
     RevisionSummaryResponse,
+    WaveformResponse,
+    WaveformSignalResponse,
     WorkspaceCreate,
     WorkspaceDetailResponse,
     WorkspaceResponse,
@@ -404,6 +434,33 @@ def _zip_response(archive: BinaryIO, filename: str) -> StreamingResponse:
     )
 
 
+def _read_blob(storage: HdlStorage, object_key: str) -> bytes:
+    """Read an artifact blob, closing the stream afterwards."""
+    stream = storage.open(object_key)
+    try:
+        return stream.read()
+    finally:
+        stream.close()
+
+
+def _waveform_response(waveform: Waveform) -> WaveformResponse:
+    return WaveformResponse(
+        timescale=waveform.timescale,
+        end_time=waveform.end_time,
+        truncated=waveform.truncated,
+        signals=[
+            WaveformSignalResponse(
+                id=signal.identifier,
+                name=signal.name,
+                scope=signal.scope,
+                width=signal.width,
+                changes=signal.changes,
+            )
+            for signal in waveform.signals
+        ],
+    )
+
+
 @router.post(
     "/workspaces/{workspace_id}/revisions",
     status_code=status.HTTP_201_CREATED,
@@ -526,3 +583,198 @@ async def download_workspace(
             status_code=status.HTTP_502_BAD_GATEWAY, detail="Storage unavailable"
         ) from error
     return _zip_response(archive, filename)
+
+
+@router.post(
+    "/workspaces/{workspace_id}/jobs",
+    status_code=status.HTTP_201_CREATED,
+    response_model=JobResponse,
+)
+async def create_job(
+    workspace_id: UUID,
+    payload: JobCreate,
+    repository: HdlRepositoryDep,
+    queue: JobQueueDep,
+    current_user_id: CurrentUserId,
+) -> JobResponse:
+    """Queue an EDA job for a revision in the workspace."""
+    try:
+        job = await create_job_use_case(
+            repository,
+            queue,
+            workspace_id,
+            payload.job_type,
+            payload.revision_id,
+            current_user_id,
+        )
+    except RevisionNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Revision not found"
+        ) from error
+    except RevisionSourceMissing as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Revision has no Verilog or SystemVerilog sources",
+        ) from error
+    except TopModuleRequired as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A top module is required for synthesis",
+        ) from error
+    except QueueUnavailable as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Job queue unavailable"
+        ) from error
+    return JobResponse.model_validate(job)
+
+
+@router.get(
+    "/workspaces/{workspace_id}/jobs", response_model=list[JobResponse]
+)
+async def list_jobs(
+    workspace_id: UUID,
+    repository: HdlRepositoryDep,
+    current_user_id: CurrentUserId,
+    job_type: JobType | None = None,
+    job_status: Annotated[JobStatus | None, Query(alias="status")] = None,
+    revision_id: UUID | None = None,
+) -> list[JobResponse]:
+    """Return a workspace's jobs newest-first, optionally filtered."""
+    try:
+        jobs = await list_jobs_use_case(
+            repository, workspace_id, job_type, job_status, revision_id
+        )
+    except WorkspaceNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found"
+        ) from error
+    except RevisionNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Revision not found"
+        ) from error
+    return [JobResponse.model_validate(job) for job in jobs]
+
+
+@router.get("/jobs/{job_id}", response_model=JobDetailResponse)
+async def get_job(
+    job_id: UUID,
+    repository: HdlRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> JobDetailResponse:
+    """Return one job with its artifacts, or 404."""
+    try:
+        job = await get_job_use_case(repository, job_id)
+    except JobNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Job not found"
+        ) from error
+    return JobDetailResponse.model_validate(job)
+
+
+@router.post("/jobs/{job_id}/cancel", response_model=JobResponse)
+async def cancel_job(
+    job_id: UUID,
+    repository: HdlRepositoryDep,
+    queue: JobQueueDep,
+    current_user_id: CurrentUserId,
+) -> JobResponse:
+    """Cancel a queued or running job."""
+    try:
+        job = await cancel_job_use_case(repository, queue, job_id)
+    except JobNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Job not found"
+        ) from error
+    except QueueUnavailable as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Job queue unavailable"
+        ) from error
+    except JobNotCancellable as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Job cannot be cancelled"
+        ) from error
+    return JobResponse.model_validate(job)
+
+
+@router.get("/job-artifacts/{artifact_id}/download")
+async def download_artifact(
+    artifact_id: UUID,
+    repository: HdlRepositoryDep,
+    storage: HdlStorageDep,
+    current_user_id: CurrentUserId,
+) -> StreamingResponse:
+    """Stream a stored artifact as an attachment."""
+    artifact = await repository.get_artifact(artifact_id)
+    if artifact is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Artifact not found"
+        )
+    try:
+        stream = await run_in_threadpool(storage.open, artifact.object_key)
+    except StorageFailure as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Storage unavailable"
+        ) from error
+    return StreamingResponse(
+        stream,
+        media_type=artifact.content_type,
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{artifact.filename}"'
+            )
+        },
+    )
+
+
+@router.get(
+    "/job-artifacts/{artifact_id}/waveform", response_model=WaveformResponse
+)
+async def get_artifact_waveform(
+    artifact_id: UUID,
+    repository: HdlRepositoryDep,
+    storage: HdlStorageDep,
+    limits: WaveformLimitsDep,
+    current_user_id: CurrentUserId,
+) -> WaveformResponse:
+    """Parse a stored VCD artifact into signals and value changes."""
+    artifact = await repository.get_artifact(artifact_id)
+    if artifact is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Artifact not found"
+        )
+    if artifact.kind != ArtifactKind.VCD:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Artifact is not a VCD waveform",
+        )
+    if artifact.size_bytes > limits.max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="Waveform too large",
+        )
+
+    try:
+        data = await run_in_threadpool(
+            _read_blob, storage, artifact.object_key
+        )
+        waveform = await run_in_threadpool(
+            parse_vcd,
+            data,
+            max_signals=limits.max_signals,
+            max_changes=limits.max_changes,
+        )
+    except StorageFailure as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Storage unavailable"
+        ) from error
+    except WaveformTooLarge as error:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="Waveform too large",
+        ) from error
+    except InvalidWaveform as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid waveform",
+        ) from error
+    return _waveform_response(waveform)

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO, Protocol
 from uuid import UUID
@@ -9,6 +10,11 @@ from services.hdl_service.domains.entities import (
     FileKind,
     FileLanguage,
     FileRecord,
+    Job,
+    JobArtifact,
+    JobDetail,
+    JobStatus,
+    JobType,
     RevisionDetail,
     RevisionSummary,
     Workspace,
@@ -26,6 +32,15 @@ class JobLimits:
     fsize_bytes: int
     max_procs: int
     max_nofile: int
+
+
+@dataclass(frozen=True)
+class WaveformLimits:
+    """Caps applied when serving a stored VCD artifact."""
+
+    max_bytes: int
+    max_signals: int
+    max_changes: int
 
 
 @dataclass(frozen=True)
@@ -168,6 +183,60 @@ class HdlRepository(Protocol):
     async def get_revision(
         self, workspace_id: UUID, revision_id: UUID
     ) -> RevisionDetail | None: ...
+
+    async def add_job(
+        self,
+        job_id: UUID,
+        workspace_id: UUID,
+        revision_id: UUID,
+        job_type: JobType,
+        tool_name: str,
+        top_module: str | None,
+        created_by_user_id: UUID,
+    ) -> Job: ...
+
+    async def list_jobs(
+        self,
+        workspace_id: UUID,
+        job_type: JobType | None,
+        status: JobStatus | None,
+        revision_id: UUID | None,
+    ) -> list[Job]: ...
+
+    async def get_job(self, job_id: UUID) -> JobDetail | None: ...
+
+    async def claim_job(self, job_id: UUID) -> Job | None: ...
+
+    async def finish_job(
+        self,
+        job_id: UUID,
+        status: JobStatus,
+        tool_name: str,
+        tool_version: str | None,
+        command: str | None,
+        exit_code: int | None,
+        error_message: str | None,
+    ) -> bool: ...
+
+    async def cancel_queued_job(self, job_id: UUID) -> Job | None: ...
+
+    async def mark_stale_jobs_failed(self, cutoff: datetime) -> int: ...
+
+    async def add_artifact(
+        self,
+        artifact_id: UUID,
+        job_id: UUID,
+        kind: ArtifactKind,
+        filename: str,
+        content_type: str,
+        size_bytes: int,
+        sha256: str,
+        object_key: str,
+    ) -> JobArtifact: ...
+
+    async def get_artifact(self, artifact_id: UUID) -> JobArtifact | None: ...
+
+    async def list_artifacts(self, job_id: UUID) -> list[JobArtifact]: ...
 
 
 class HdlStorage(Protocol):
