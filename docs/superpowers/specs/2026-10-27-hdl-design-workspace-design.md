@@ -632,7 +632,9 @@ The worker:
 3. Runs the tool as a non-root subprocess with:
    - `start_new_session=True` so timeouts can kill the process group;
    - `RLIMIT_CPU`, `RLIMIT_AS`, `RLIMIT_FSIZE`, `RLIMIT_NPROC`, `RLIMIT_NOFILE` from
-     settings;
+     settings; the netlistsvg adapter raises its address-space budget to at least
+     2 GiB because Node reserves a large virtual address range, while every other tool
+     keeps `HDL_JOB_MEMORY_BYTES`;
    - stdout and stderr redirected to a log file inside the work directory;
    - a scrubbed environment containing only `PATH`, `HOME`, `LANG`, and `TMPDIR`;
    - an `asyncio` timeout (`HDL_JOB_TIMEOUT_SECONDS`) on top of the CPU limit.

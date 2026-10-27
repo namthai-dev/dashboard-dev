@@ -1393,7 +1393,7 @@ Expected: FAIL with `ModuleNotFoundError`.
 - `startup(ctx)` marks stale `RUNNING` jobs failed using
   `now - HDL_JOB_STALE_SECONDS` and logs `iverilog -V`, `yosys -V`, and
   `netlistsvg --version` output.
-- `WorkerSettings` sets `functions = [func(run_hdl_job, timeout=HDL_JOB_TIMEOUT_SECONDS + 60, max_tries=1)]`,
+- `WorkerSettings` sets `functions = [func(run_hdl_job, timeout=HDL_JOB_TIMEOUT_SECONDS * 3, max_tries=1)]` (the backstop must exceed two tool invocations plus probes),
   `redis_settings = RedisSettings.from_dsn(REDIS_URL)`, `queue_name = HDL_QUEUE_NAME`,
   `max_jobs = HDL_WORKER_MAX_JOBS`, `allow_abort_jobs = True`, `retry_jobs = False`,
   `on_startup = startup`.
