@@ -1,0 +1,37 @@
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+from services.workflow_service.domains.handoff import (
+    Handoff,
+    HandoffEvent,
+    HandoffStatus,
+    TransitionResult,
+)
+
+
+class HandoffRepository(Protocol):
+    """Persistence port for handoffs and their event history."""
+
+    async def create(self, handoff: Handoff, event: HandoffEvent) -> None: ...
+
+    async def get(self, handoff_id: UUID) -> Handoff | None: ...
+
+    async def events(self, handoff_id: UUID) -> list[HandoffEvent]: ...
+
+    async def list_for(
+        self,
+        user_id: UUID,
+        box: str,
+        status: HandoffStatus | None,
+        revision_id: UUID | None,
+    ) -> list[Handoff]: ...
+
+    async def apply_transition(
+        self,
+        handoff_id: UUID,
+        expected_status: HandoffStatus,
+        result: TransitionResult,
+        actor_id: UUID,
+        now: datetime,
+    ) -> Handoff | None: ...

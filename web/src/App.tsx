@@ -1,7 +1,17 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 
+import { AppShell } from "./components/AppShell";
+import { GuestOnly } from "./components/GuestOnly";
+import { RequireAuth } from "./components/RequireAuth";
 import { AuthPage } from "./pages/AuthPage";
+import { HandoffDetailPage } from "./pages/HandoffDetailPage";
+import { HandoffsPage } from "./pages/HandoffsPage";
 import { HomePage } from "./pages/HomePage";
+import { ModuleDetailPage } from "./pages/ModuleDetailPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
+import { ProjectDetailPage } from "./pages/ProjectDetailPage";
+import { ProjectsPage } from "./pages/ProjectsPage";
+import { RevisionDetailPage } from "./pages/RevisionDetailPage";
 import { AuthProvider } from "./stores/auth";
 
 export function App() {
@@ -10,8 +20,27 @@ export function App() {
       <AuthProvider>
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/signin" element={<AuthPage mode="signin" />} />
-          <Route path="/signup" element={<AuthPage mode="signup" />} />
+          <Route element={<GuestOnly />}>
+            <Route path="/signin" element={<AuthPage mode="signin" />} />
+            <Route path="/signup" element={<AuthPage mode="signup" />} />
+          </Route>
+          <Route element={<RequireAuth />}>
+            <Route element={<AppShell />}>
+              <Route path="/projects" element={<ProjectsPage />} />
+              <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+              <Route path="/modules/:moduleId" element={<ModuleDetailPage />} />
+              <Route
+                path="/revisions/:revisionId"
+                element={<RevisionDetailPage />}
+              />
+              <Route path="/handoffs" element={<HandoffsPage />} />
+              <Route
+                path="/handoffs/:handoffId"
+                element={<HandoffDetailPage />}
+              />
+            </Route>
+          </Route>
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

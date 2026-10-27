@@ -7,9 +7,11 @@ dependencies = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
     "fastapi>=0.162.0",
+    "minio>=7.2.20",
     "pwdlib[argon2]>=0.3.1",
     "pydantic[email]>=2.14.1",
     "pyjwt>=2.15.1",
+    "python-multipart>=0.0.32",
     "sqlalchemy[asyncio]>=2.1.6",
     "uvicorn[standard]>=0.54.0",
 ]
@@ -24,6 +26,7 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = ["integration: requires PostgreSQL and MinIO (set RUN_INTEGRATION=1)"]
 
 [tool.ruff]
 line-length = 100

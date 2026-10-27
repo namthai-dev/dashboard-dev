@@ -7,46 +7,65 @@ import {
   type ReactNode,
 } from "react";
 
+import {
+  clearAccessToken,
+  getAccessToken,
+  storeAccessToken,
+} from "../lib/sessionToken";
 import { fetchCurrentUser } from "../services/auth";
+import { ApiError, setUnauthorizedHandler } from "../services/http";
 import type { User } from "../types";
 
-interface AuthState {
+export type AuthStatus = "loading" | "authenticated" | "anonymous";
+
+export interface AuthState {
+  status: AuthStatus;
+  sessionExpired: boolean;
   user: User | null;
   token: string | null;
   saveSession: (token: string, user: User) => void;
   signOut: () => void;
 }
 
-const TOKEN_KEY = "asic-flow-token";
-
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() =>
-    localStorage.getItem(TOKEN_KEY),
-  );
+  const [token, setToken] = useState<string | null>(() => getAccessToken());
   const [user, setUser] = useState<User | null>(null);
+  const [status, setStatus] = useState<AuthStatus>(() =>
+    getAccessToken() ? "loading" : "anonymous",
+  );
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
     if (!token) {
+      setStatus("anonymous");
       return;
     }
 
     let active = true;
 
-    fetchCurrentUser(token)
+    fetchCurrentUser()
       .then((currentUser) => {
         if (active) {
           setUser(currentUser);
+          setStatus("authenticated");
         }
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
         if (!active) {
           return;
         }
-        localStorage.removeItem(TOKEN_KEY);
-        setToken(null);
+        const sessionRejected =
+          cause instanceof ApiError &&
+          (cause.status === 401 || cause.status === 403);
+        if (sessionRejected) {
+          clearAccessToken();
+          setToken(null);
+          setSessionExpired(true);
+        }
         setUser(null);
+        setStatus("anonymous");
       });
 
     return () => {
@@ -54,22 +73,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [token]);
 
+  useEffect(
+    () =>
+      setUnauthorizedHandler(() => {
+        clearAccessToken();
+        setToken(null);
+        setUser(null);
+        setStatus("anonymous");
+        setSessionExpired(true);
+      }),
+    [],
+  );
+
   const value = useMemo<AuthState>(
     () => ({
+      status,
+      sessionExpired,
       user,
       token,
       saveSession: (nextToken, nextUser) => {
-        localStorage.setItem(TOKEN_KEY, nextToken);
+        storeAccessToken(nextToken);
         setToken(nextToken);
         setUser(nextUser);
+        setStatus("authenticated");
+        setSessionExpired(false);
       },
       signOut: () => {
-        localStorage.removeItem(TOKEN_KEY);
+        clearAccessToken();
         setToken(null);
         setUser(null);
+        setStatus("anonymous");
+        setSessionExpired(false);
       },
     }),
-    [user, token],
+    [status, sessionExpired, user, token],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

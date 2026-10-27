@@ -36,5 +36,10 @@ def create_access_token(user_id: UUID) -> str:
 
 def decode_access_token(token: str) -> UUID:
     """Return the user id from a valid access token."""
-    payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    payload = jwt.decode(
+        token,
+        SECRET_KEY,
+        algorithms=[ALGORITHM],
+        options={"require": ["exp", "sub"]},
+    )
     return UUID(payload["sub"])

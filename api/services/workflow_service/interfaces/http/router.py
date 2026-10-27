@@ -1,0 +1,215 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Query, status
+
+from services.workflow_service.apps.errors import (
+    CommentRequired,
+    HandoffActorNotAllowed,
+    HandoffForbidden,
+    HandoffNotFound,
+    InvalidHandoffTransition,
+    SelfHandoff,
+)
+from services.workflow_service.apps.handoffs import (
+    accept_handoff as accept_handoff_use_case,
+)
+from services.workflow_service.apps.handoffs import (
+    cancel_handoff as cancel_handoff_use_case,
+)
+from services.workflow_service.apps.handoffs import (
+    create_handoff as create_handoff_use_case,
+)
+from services.workflow_service.apps.handoffs import (
+    get_handoff as get_handoff_use_case,
+)
+from services.workflow_service.apps.handoffs import (
+    list_handoffs as list_handoffs_use_case,
+)
+from services.workflow_service.apps.handoffs import (
+    reject_handoff as reject_handoff_use_case,
+)
+from services.workflow_service.apps.handoffs import (
+    submit_handoff as submit_handoff_use_case,
+)
+from services.workflow_service.domains.handoff import Handoff, HandoffEvent, HandoffStatus
+from services.workflow_service.interfaces.http.dependencies import (
+    CurrentUserId,
+    HandoffRepositoryDep,
+)
+from services.workflow_service.interfaces.http.schemas import (
+    HandoffActionRequest,
+    HandoffCreate,
+    HandoffDetailResponse,
+    HandoffEventResponse,
+    HandoffRejectRequest,
+    HandoffSummaryResponse,
+)
+
+router = APIRouter(prefix="/api/v1", tags=["workflow"])
+
+_ERRORS: dict[type[Exception], tuple[int, str]] = {
+    SelfHandoff: (status.HTTP_400_BAD_REQUEST, "Cannot create a handoff to yourself"),
+    HandoffForbidden: (
+        status.HTTP_403_FORBIDDEN,
+        "Not allowed to act on this handoff",
+    ),
+    HandoffActorNotAllowed: (
+        status.HTTP_403_FORBIDDEN,
+        "Not allowed to act on this handoff",
+    ),
+    HandoffNotFound: (status.HTTP_404_NOT_FOUND, "Handoff not found"),
+    InvalidHandoffTransition: (
+        status.HTTP_409_CONFLICT,
+        "Invalid handoff transition",
+    ),
+    CommentRequired: (
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "A comment is required",
+    ),
+}
+
+
+@contextmanager
+def _translate_errors() -> Iterator[None]:
+    """Map handoff use-case errors to HTTP responses."""
+    try:
+        yield
+    except tuple(_ERRORS) as error:
+        status_code, detail = _ERRORS[type(error)]
+        raise HTTPException(status_code=status_code, detail=detail) from error
+
+
+def _to_detail(
+    handoff: Handoff, events: list[HandoffEvent]
+) -> HandoffDetailResponse:
+    """Build a detail response from a handoff and its events."""
+    summary = HandoffSummaryResponse.model_validate(handoff)
+    return HandoffDetailResponse(
+        **summary.model_dump(),
+        events=[HandoffEventResponse.model_validate(event) for event in events],
+    )
+
+
+@router.post(
+    "/handoffs",
+    status_code=status.HTTP_201_CREATED,
+    response_model=HandoffDetailResponse,
+)
+async def create_handoff(
+    payload: HandoffCreate,
+    repository: HandoffRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> HandoffDetailResponse:
+    """Create a DRAFT handoff sent by the signed-in user."""
+    with _translate_errors():
+        handoff, events = await create_handoff_use_case(
+            repository,
+            payload.revision_id,
+            payload.receiver_user_id,
+            payload.note,
+            current_user_id,
+        )
+    return _to_detail(handoff, events)
+
+
+@router.get("/handoffs", response_model=list[HandoffSummaryResponse])
+async def list_handoffs(
+    repository: HandoffRepositoryDep,
+    current_user_id: CurrentUserId,
+    box: Annotated[Literal["inbox", "sent", "all"], Query()] = "inbox",
+    status_filter: Annotated[
+        HandoffStatus | None, Query(alias="status")
+    ] = None,
+    revision_id: Annotated[UUID | None, Query()] = None,
+) -> list[HandoffSummaryResponse]:
+    """List the caller's handoffs from the inbox, sent box, or all."""
+    handoffs = await list_handoffs_use_case(
+        repository, current_user_id, box, status_filter, revision_id
+    )
+    return [HandoffSummaryResponse.model_validate(handoff) for handoff in handoffs]
+
+
+@router.get("/handoffs/{handoff_id}", response_model=HandoffDetailResponse)
+async def get_handoff(
+    handoff_id: UUID,
+    repository: HandoffRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> HandoffDetailResponse:
+    """Return a handoff and its events when the caller is a party."""
+    with _translate_errors():
+        handoff, events = await get_handoff_use_case(
+            repository, handoff_id, current_user_id
+        )
+    return _to_detail(handoff, events)
+
+
+@router.post("/handoffs/{handoff_id}/submit", response_model=HandoffDetailResponse)
+async def submit_handoff(
+    handoff_id: UUID,
+    repository: HandoffRepositoryDep,
+    current_user_id: CurrentUserId,
+    payload: HandoffActionRequest | None = None,
+) -> HandoffDetailResponse:
+    """Submit a DRAFT handoff."""
+    with _translate_errors():
+        handoff, events = await submit_handoff_use_case(
+            repository,
+            handoff_id,
+            current_user_id,
+            payload.comment if payload is not None else None,
+        )
+    return _to_detail(handoff, events)
+
+
+@router.post("/handoffs/{handoff_id}/accept", response_model=HandoffDetailResponse)
+async def accept_handoff(
+    handoff_id: UUID,
+    repository: HandoffRepositoryDep,
+    current_user_id: CurrentUserId,
+    payload: HandoffActionRequest | None = None,
+) -> HandoffDetailResponse:
+    """Accept a SUBMITTED handoff."""
+    with _translate_errors():
+        handoff, events = await accept_handoff_use_case(
+            repository,
+            handoff_id,
+            current_user_id,
+            payload.comment if payload is not None else None,
+        )
+    return _to_detail(handoff, events)
+
+
+@router.post("/handoffs/{handoff_id}/reject", response_model=HandoffDetailResponse)
+async def reject_handoff(
+    handoff_id: UUID,
+    payload: HandoffRejectRequest,
+    repository: HandoffRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> HandoffDetailResponse:
+    """Reject a SUBMITTED handoff with a required comment."""
+    with _translate_errors():
+        handoff, events = await reject_handoff_use_case(
+            repository, handoff_id, current_user_id, payload.comment
+        )
+    return _to_detail(handoff, events)
+
+
+@router.post("/handoffs/{handoff_id}/cancel", response_model=HandoffDetailResponse)
+async def cancel_handoff(
+    handoff_id: UUID,
+    repository: HandoffRepositoryDep,
+    current_user_id: CurrentUserId,
+    payload: HandoffActionRequest | None = None,
+) -> HandoffDetailResponse:
+    """Cancel a DRAFT or SUBMITTED handoff."""
+    with _translate_errors():
+        handoff, events = await cancel_handoff_use_case(
+            repository,
+            handoff_id,
+            current_user_id,
+            payload.comment if payload is not None else None,
+        )
+    return _to_detail(handoff, events)

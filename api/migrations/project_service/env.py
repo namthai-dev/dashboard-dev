@@ -6,6 +6,8 @@ from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+from services.project_service.infras.models import Base
+
 config = context.config
 
 if config.config_file_name is not None:
@@ -15,8 +17,16 @@ database_url = os.environ.get("DATABASE_URL")
 if database_url:
     config.set_main_option("sqlalchemy.url", database_url)
 
-# Set to the service's SQLAlchemy metadata once the service defines models.
-target_metadata = None
+target_metadata = Base.metadata
+
+
+def include_name(name, type_, parent_names):
+    if type_ == "schema":
+        return name in (None, "project", "public")
+    if type_ == "table":
+        return parent_names.get("schema_name") == "project"
+    # Descendants are only reflected for tables that passed the table filter.
+    return True
 
 
 def run_migrations_offline() -> None:
@@ -27,6 +37,8 @@ def run_migrations_offline() -> None:
         version_table=config.get_main_option("version_table"),
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        include_schemas=True,
+        include_name=include_name,
     )
 
     with context.begin_transaction():
@@ -38,6 +50,8 @@ def do_run_migrations(connection) -> None:
         connection=connection,
         target_metadata=target_metadata,
         version_table=config.get_main_option("version_table"),
+        include_schemas=True,
+        include_name=include_name,
     )
 
     with context.begin_transaction():
