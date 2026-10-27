@@ -59,7 +59,7 @@ the pluggable tool-adapter boundary, and the worker deployment that later stages
 | Service ownership | New `hdl_service`, PostgreSQL schema `hdl` |
 | Workspace-to-project | Opaque `project_id`; multiple workspaces per project |
 | Visibility | Any authenticated user may read and write |
-| File editing | CodeMirror 6 via `codemirror-lang-verilog` |
+| File editing | CodeMirror 6 with the `@codemirror/legacy-modes` Verilog mode (IEEE 1800-2012 keywords) |
 | Revision semantics | Explicit snapshots; jobs run against a revision |
 | Working copy | Mutable; each file has a `version` for optimistic concurrency |
 | Content storage | Content-addressed blobs in MinIO; metadata in PostgreSQL |
@@ -566,16 +566,18 @@ Empty files are stored as zero-byte blobs at the SHA-256 of the empty string.
 
 ```python
 class Compiler(Protocol):
-    def compile(self, spec: ToolSpec) -> ToolResult: ...
+    async def compile(self, spec: ToolSpec) -> ToolResult: ...
 
 class Simulator(Protocol):
-    def simulate(self, spec: ToolSpec) -> ToolResult: ...
+    async def simulate(self, spec: ToolSpec) -> ToolResult: ...
 
 class Synthesizer(Protocol):
-    def synthesize(self, spec: ToolSpec) -> ToolResult: ...
+    async def synthesize(self, spec: ToolSpec) -> ToolResult: ...
 
 class SchematicRenderer(Protocol):
-    def render(self, spec: ToolSpec) -> ToolResult: ...
+    async def render(
+        self, workdir: Path, netlist_path: str, limits: JobLimits
+    ) -> ToolResult: ...
 ```
 
 `ToolSpec` carries the working directory, the ordered source paths (`.v`/`.sv` only),
@@ -717,14 +719,17 @@ Signals above `HDL_MAX_WAVEFORM_SIGNALS` are not returned; the UI states the lim
 
 ### 9.5 Editor
 
-`CodeEditor` initializes CodeMirror 6 once per mounted file, applies
-`codemirror-lang-verilog`, and emits changes upward. External content changes (reload
-after a 409) replace the document only when the editor is not focused. The editor is
-read-only while a save is in flight.
+`CodeEditor` initializes CodeMirror 6 once per mounted file, applies the legacy Verilog
+stream mode (`StreamLanguage.define(verilog)` from
+`@codemirror/legacy-modes/mode/verilog`), and emits changes upward. That mode carries
+IEEE 1800-2012 SystemVerilog keywords, unlike the Verilog-2005-only
+`codemirror-lang-verilog` package. External content changes (reload after a 409) replace
+the document only when the editor is not focused. The editor is read-only while a save
+is in flight.
 
 Dependencies added to `web/package.json`: `codemirror`, `@codemirror/state`,
 `@codemirror/view`, `@codemirror/language`, `@codemirror/commands`, and
-`codemirror-lang-verilog`. Versions are resolved at implementation time.
+`@codemirror/legacy-modes`. Versions are resolved at implementation time.
 
 ## 10. Testing
 
