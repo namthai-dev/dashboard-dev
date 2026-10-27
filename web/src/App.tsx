@@ -12,6 +12,7 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { RevisionDetailPage } from "./pages/RevisionDetailPage";
+import { WorkspacePage } from "./pages/WorkspacePage";
 import { AuthProvider } from "./stores/auth";
 
 export function App() {
@@ -28,6 +29,7 @@ export function App() {
             <Route element={<AppShell />}>
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+              <Route path="/workspaces/:workspaceId" element={<WorkspacePage />} />
               <Route path="/modules/:moduleId" element={<ModuleDetailPage />} />
               <Route
                 path="/revisions/:revisionId"
