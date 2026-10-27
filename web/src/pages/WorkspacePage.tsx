@@ -9,6 +9,7 @@ import { ErrorState } from "../components/ErrorState";
 import { FileTree } from "../components/FileTree";
 import { LoadingState } from "../components/LoadingState";
 import { PageHeader } from "../components/PageHeader";
+import { StatusBadge } from "../components/StatusBadge";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { formatBytes, formatDate, formatDateTime } from "../lib/format";
 import { ApiError } from "../services/http";
@@ -27,7 +28,6 @@ import {
   updateWorkspace,
 } from "../services/workspaces";
 import type {
-  JobStatus,
   WorkspaceFile,
   WorkspaceFileDetail,
   WorkspaceFileKind,
@@ -36,14 +36,6 @@ import type {
 const NAME_MAX_LENGTH = 200;
 const DESCRIPTION_MAX_LENGTH = 2000;
 const MODULE_NAME_MAX_LENGTH = 200;
-
-const JOB_STATUS_LABELS: Record<JobStatus, string> = {
-  QUEUED: "Queued",
-  RUNNING: "Running",
-  SUCCEEDED: "Succeeded",
-  FAILED: "Failed",
-  CANCELLED: "Cancelled",
-};
 
 type WorkspaceTab = "revisions" | "jobs";
 
@@ -651,11 +643,7 @@ export function WorkspacePage() {
                 </span>
               </span>
               <span className="workspace-row__meta">
-                <span
-                  className={`workspace-row__status workspace-row__status--${job.status.toLowerCase()}`}
-                >
-                  {JOB_STATUS_LABELS[job.status]}
-                </span>
+                <StatusBadge status={job.status} />
                 <span>{formatDate(job.created_at)}</span>
               </span>
             </Link>

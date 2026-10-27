@@ -7,6 +7,7 @@ import { AuthPage } from "./pages/AuthPage";
 import { HandoffDetailPage } from "./pages/HandoffDetailPage";
 import { HandoffsPage } from "./pages/HandoffsPage";
 import { HomePage } from "./pages/HomePage";
+import { JobPage } from "./pages/JobPage";
 import { ModuleDetailPage } from "./pages/ModuleDetailPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
@@ -36,6 +37,7 @@ export function App() {
                 element={<RevisionPage />}
               />
               <Route path="/modules/:moduleId" element={<ModuleDetailPage />} />
+              <Route path="/jobs/:jobId" element={<JobPage />} />
               <Route
                 path="/revisions/:revisionId"
                 element={<RevisionDetailPage />}

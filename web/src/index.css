@@ -1093,7 +1093,8 @@ a {
 }
 
 .status-badge--active,
-.status-badge--accepted {
+.status-badge--accepted,
+.status-badge--succeeded {
   color: #15803d;
   background: #f0fdf4;
 }
@@ -1105,7 +1106,8 @@ a {
   background: var(--canvas);
 }
 
-.status-badge--open {
+.status-badge--open,
+.status-badge--running {
   color: #0e7490;
   background: #ecfeff;
 }
@@ -1115,12 +1117,14 @@ a {
   background: #eef2ff;
 }
 
-.status-badge--submitted {
+.status-badge--submitted,
+.status-badge--queued {
   color: #b45309;
   background: #fffbeb;
 }
 
-.status-badge--rejected {
+.status-badge--rejected,
+.status-badge--failed {
   color: #b42318;
   background: #fef2f2;
 }
@@ -2232,30 +2236,6 @@ a {
   color: var(--muted);
 }
 
-.workspace-row__status {
-  font-weight: 700;
-}
-
-.workspace-row__status--queued {
-  color: #b45309;
-}
-
-.workspace-row__status--running {
-  color: #0e7490;
-}
-
-.workspace-row__status--succeeded {
-  color: #15803d;
-}
-
-.workspace-row__status--failed {
-  color: #b42318;
-}
-
-.workspace-row__status--cancelled {
-  color: var(--muted);
-}
-
 .revision-actions__note {
   margin: -1rem 0 1.5rem;
   font-size: 0.875rem;
@@ -2285,6 +2265,68 @@ a {
   font-size: 0.78rem;
   color: var(--muted);
   white-space: nowrap;
+}
+
+.job-section {
+  margin-bottom: 2.25rem;
+}
+
+.job-command,
+.job-log__content {
+  margin: 0;
+  max-height: 22rem;
+  overflow: auto;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--canvas);
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.job-log {
+  margin-bottom: 1.25rem;
+}
+
+.job-log:last-child {
+  margin-bottom: 0;
+}
+
+.job-log__title {
+  margin: 0 0 0.5rem;
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.job-log__content {
+  max-height: 28rem;
+  font-size: 0.78rem;
+}
+
+.artifact-table__filename {
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.schematic-view {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 2.25rem;
+}
+
+.schematic-view__image {
+  max-width: 100%;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
 }
 
 @media (max-width: 900px) {

@@ -6,6 +6,7 @@ import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { LoadingState } from "../components/LoadingState";
 import { PageHeader } from "../components/PageHeader";
+import { StatusBadge } from "../components/StatusBadge";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { formatBytes, formatDateTime } from "../lib/format";
 import { ApiError } from "../services/http";
@@ -17,20 +18,12 @@ import {
   getWorkspace,
 } from "../services/workspaces";
 import { useAuth } from "../stores/auth";
-import type { JobStatus, JobType } from "../types";
+import type { JobType } from "../types";
 
 const JOB_TYPE_LABELS: Record<JobType, string> = {
   COMPILE: "Compile",
   SIMULATE: "Simulate",
   SYNTHESIZE: "Synthesize",
-};
-
-const JOB_STATUS_LABELS: Record<JobStatus, string> = {
-  QUEUED: "Queued",
-  RUNNING: "Running",
-  SUCCEEDED: "Succeeded",
-  FAILED: "Failed",
-  CANCELLED: "Cancelled",
 };
 
 function fileCountLabel(count: number): string {
@@ -317,11 +310,7 @@ export function RevisionPage() {
                   <tr key={job.id}>
                     <td>{JOB_TYPE_LABELS[job.job_type]}</td>
                     <td>
-                      <span
-                        className={`workspace-row__status workspace-row__status--${job.status.toLowerCase()}`}
-                      >
-                        {JOB_STATUS_LABELS[job.status]}
-                      </span>
+                      <StatusBadge status={job.status} />
                     </td>
                     <td>{formatDateTime(job.created_at)}</td>
                     <td className="table__actions">
