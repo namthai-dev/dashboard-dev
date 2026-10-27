@@ -1,7 +1,8 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { Banner } from "../components/Banner";
+import { CodeEditor } from "../components/CodeEditor";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
@@ -22,6 +23,7 @@ import {
   getWorkspace,
   listFiles,
   listRevisions,
+  updateFile,
   updateWorkspace,
 } from "../services/workspaces";
 import type {
@@ -50,6 +52,13 @@ interface SettingsDraft {
   description: string;
   topModule: string;
   simulationTopModule: string;
+}
+
+interface FileDraft {
+  fileId: string;
+  content: string;
+  savedContent: string;
+  version: number;
 }
 
 function settingsDraftFrom(workspace: {
@@ -122,6 +131,33 @@ export function WorkspacePage() {
   const [deleteTarget, setDeleteTarget] = useState<WorkspaceFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const [draft, setDraft] = useState<FileDraft | null>(null);
+  const [savingFile, setSavingFile] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [fileMessage, setFileMessage] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const file = fileQuery.data;
+    if (!file) {
+      return;
+    }
+
+    setDraft({
+      fileId: file.id,
+      content: file.content,
+      savedContent: file.content,
+      version: file.version,
+    });
+    setConflict(false);
+  }, [fileQuery.data]);
+
+  useEffect(() => {
+    setConflict(false);
+    setFileMessage(null);
+    setFileError(null);
+  }, [selectedFileId]);
 
   if (loading && !data) {
     return <LoadingState label="Loading workspace…" />;
@@ -290,6 +326,77 @@ export function WorkspacePage() {
     setDeleteTarget(file);
   }
 
+  async function handleSaveFile() {
+    const file = fileQuery.data;
+    if (
+      !file ||
+      !draft ||
+      savingFile ||
+      draft.content === draft.savedContent
+    ) {
+      return;
+    }
+
+    setSavingFile(true);
+    setFileError(null);
+    setFileMessage(null);
+
+    try {
+      const updated = await updateFile(workspaceId, file.id, {
+        content: draft.content,
+        expected_version: draft.version,
+      });
+      fileQuery.setData(updated);
+      setDraft({
+        fileId: updated.id,
+        content: updated.content,
+        savedContent: updated.content,
+        version: updated.version,
+      });
+      setData((current) =>
+        current
+          ? {
+              ...current,
+              files: current.files.map((entry) =>
+                entry.id === updated.id
+                  ? {
+                      ...entry,
+                      path: updated.path,
+                      language: updated.language,
+                      size_bytes: updated.size_bytes,
+                      version: updated.version,
+                      updated_at: updated.updated_at,
+                      updated_by_user_id: updated.updated_by_user_id,
+                    }
+                  : entry,
+              ),
+            }
+          : current,
+      );
+      setFileMessage("File saved.");
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) {
+        setConflict(true);
+        setFileError(
+          "This file changed elsewhere. Reload to see the latest version.",
+        );
+      } else {
+        setFileError(
+          cause instanceof Error ? cause.message : "Something went wrong",
+        );
+      }
+    } finally {
+      setSavingFile(false);
+    }
+  }
+
+  function handleReloadFile() {
+    setConflict(false);
+    setFileError(null);
+    setFileMessage(null);
+    fileQuery.reload();
+  }
+
   async function handleConfirmDelete() {
     if (!deleteTarget) {
       return;
@@ -320,6 +427,8 @@ export function WorkspacePage() {
 
     return `/workspaces/${workspaceId}?${params.toString()}`;
   }
+
+  const dirty = draft !== null && draft.content !== draft.savedContent;
 
   let preview;
   if (!selectedFileId) {
@@ -387,9 +496,63 @@ export function WorkspacePage() {
             <dd>{formatDateTime(file.updated_at)}</dd>
           </div>
         </dl>
-        {file.kind === "FILE" && (
-          <pre className="editor-preview">{file.content}</pre>
-        )}
+        {file.kind === "FILE" &&
+          (draft && draft.fileId === file.id ? (
+            <div className="workspace-editor">
+              <div className="workspace-editor__toolbar">
+                <span
+                  className={`workspace-editor__status${dirty ? " workspace-editor__status--dirty" : ""}`}
+                  aria-live="polite"
+                >
+                  {savingFile
+                    ? "Saving…"
+                    : conflict
+                      ? "Out of date"
+                      : dirty
+                        ? "Unsaved changes"
+                        : "All changes saved"}
+                </span>
+                <button
+                  className="button button--primary button--small"
+                  type="button"
+                  onClick={handleSaveFile}
+                  disabled={savingFile || !dirty || conflict}
+                >
+                  {savingFile ? "Saving…" : "Save"}
+                </button>
+              </div>
+              {fileMessage && <Banner tone="success">{fileMessage}</Banner>}
+              {fileError && (
+                <div className="workspace-editor__conflict">
+                  <Banner tone={conflict ? "warning" : "error"}>
+                    <span>{fileError}</span>
+                    {conflict && (
+                      <button
+                        className="button button--ghost button--small"
+                        type="button"
+                        onClick={handleReloadFile}
+                      >
+                        Reload
+                      </button>
+                    )}
+                  </Banner>
+                </div>
+              )}
+              <CodeEditor
+                key={file.id}
+                value={draft.content}
+                language={file.language ?? "PLAIN"}
+                readOnly={savingFile}
+                onChange={(value) =>
+                  setDraft((current) =>
+                    current ? { ...current, content: value } : current,
+                  )
+                }
+              />
+            </div>
+          ) : (
+            <LoadingState label="Preparing editor…" />
+          ))}
       </>
     );
   }

@@ -2118,18 +2118,51 @@ a {
   margin-top: 0.25rem;
 }
 
-.editor-preview {
-  margin: 1.25rem 0 0;
-  padding: 1rem;
-  max-height: 28rem;
-  overflow: auto;
+.workspace-editor__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.workspace-editor__status {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.workspace-editor__status--dirty {
+  color: #b45309;
+}
+
+.workspace-editor__conflict .banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.workspace-editor__conflict .button {
+  flex-shrink: 0;
+}
+
+.code-editor {
+  margin-top: 0.75rem;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--canvas);
-  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
-  font-size: 0.8rem;
-  line-height: 1.6;
-  white-space: pre;
+  background: var(--surface);
+}
+
+.code-editor .cm-editor {
+  min-height: 20rem;
+}
+
+.code-editor .cm-scroller {
+  overflow: auto;
 }
 
 .settings-form {
