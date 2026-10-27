@@ -2,13 +2,14 @@ import asyncio
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -26,9 +27,12 @@ from services.hdl_service.domains.entities import (
     DeleteOutcome,
     FileKind,
     FileLanguage,
+    JobStatus,
+    JobType,
 )
 from services.hdl_service.infras.models import (
     FileModel,
+    JobModel,
     WorkspaceModel,
     WorkspaceRevisionModel,
 )
@@ -623,5 +627,103 @@ def test_workspace_detail_counts_manifest_files(migrated_schema) -> None:
             assert detail.revision_count == 1
             assert detail.latest_revision is not None
             assert detail.latest_revision.file_count == 1
+
+    asyncio.run(run())
+
+
+async def seed_revision(session: AsyncSession, repository: SqlAlchemyHdlRepository):
+    """Create a workspace with one file and a snapshot, returning the revision."""
+    user_id = uuid4()
+    workspace = await repository.add_workspace(
+        uuid4(), f"workspace-{uuid4()}", None, user_id
+    )
+    await repository.add_file(
+        uuid4(),
+        workspace.id,
+        "rtl/top.sv",
+        FileKind.FILE,
+        FileLanguage.SYSTEMVERILOG,
+        "a" * 64,
+        21,
+        user_id,
+    )
+    return await repository.create_revision(
+        uuid4(), workspace.id, None, user_id
+    )
+
+
+def test_job_state_machine_transitions(migrated_schema) -> None:
+    async def run() -> None:
+        async with session_context() as session:
+            repository = SqlAlchemyHdlRepository(session, 1000, 10485760)
+            revision = await seed_revision(session, repository)
+            user_id = uuid4()
+
+            async def add_job() -> UUID:
+                job = await repository.add_job(
+                    uuid4(),
+                    revision.workspace_id,
+                    revision.id,
+                    JobType.COMPILE,
+                    "iverilog",
+                    "top",
+                    user_id,
+                )
+                assert job.status == JobStatus.QUEUED
+                return job.id
+
+            claimed_id = await add_job()
+            claimed = await repository.claim_job(claimed_id)
+            assert claimed is not None
+            assert claimed.id == claimed_id
+            assert claimed.status == JobStatus.RUNNING
+            assert await repository.claim_job(claimed_id) is None
+
+            assert await repository.cancel_queued_job(claimed_id) is None
+            running = await repository.get_job(claimed_id)
+            assert running is not None
+            assert running.status == JobStatus.RUNNING
+
+            assert await repository.finish_job(
+                claimed_id, JobStatus.SUCCEEDED, "iverilog", "12.0", "iverilog top", 0, None
+            )
+            succeeded = await repository.get_job(claimed_id)
+            assert succeeded is not None
+            assert succeeded.status == JobStatus.SUCCEEDED
+
+            assert await repository.cancel_queued_job(claimed_id) is None
+            assert (
+                await repository.finish_job(
+                    claimed_id, JobStatus.FAILED, "iverilog", None, None, 1, "late"
+                )
+                is False
+            )
+            terminal = await repository.get_job(claimed_id)
+            assert terminal is not None
+            assert terminal.status == JobStatus.SUCCEEDED
+            assert terminal.error_message is None
+
+            stale_id = await add_job()
+            fresh_id = await add_job()
+            await repository.claim_job(stale_id)
+            await repository.claim_job(fresh_id)
+            cutoff = datetime.now(UTC)
+            await session.execute(
+                update(JobModel)
+                .where(JobModel.id == stale_id)
+                .values(started_at=cutoff - timedelta(hours=1))
+            )
+            await session.execute(
+                update(JobModel)
+                .where(JobModel.id == fresh_id)
+                .values(started_at=cutoff + timedelta(hours=1))
+            )
+            await session.commit()
+
+            assert await repository.mark_stale_jobs_failed(cutoff) == 1
+            stale = await repository.get_job(stale_id)
+            fresh = await repository.get_job(fresh_id)
+            assert stale is not None and stale.status == JobStatus.FAILED
+            assert fresh is not None and fresh.status == JobStatus.RUNNING
 
     asyncio.run(run())
