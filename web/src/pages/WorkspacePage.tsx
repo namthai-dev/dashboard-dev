@@ -133,10 +133,14 @@ export function WorkspacePage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [draft, setDraft] = useState<FileDraft | null>(null);
-  const [savingFile, setSavingFile] = useState(false);
+  const [savingFileIds, setSavingFileIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [conflict, setConflict] = useState(false);
   const [fileMessage, setFileMessage] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const selectedFileIdRef = useRef(selectedFileId);
+  selectedFileIdRef.current = selectedFileId;
 
   useEffect(() => {
     const file = fileQuery.data;
@@ -326,32 +330,42 @@ export function WorkspacePage() {
     setDeleteTarget(file);
   }
 
+  function setFileSaving(fileId: string, saving: boolean) {
+    setSavingFileIds((current) => {
+      const next = new Set(current);
+      if (saving) {
+        next.add(fileId);
+      } else {
+        next.delete(fileId);
+      }
+      return next;
+    });
+  }
+
   async function handleSaveFile() {
     const file = fileQuery.data;
     if (
       !file ||
       !draft ||
-      savingFile ||
+      draft.fileId !== file.id ||
+      savingFileIds.has(file.id) ||
       draft.content === draft.savedContent
     ) {
       return;
     }
 
-    setSavingFile(true);
+    const savedFileId = file.id;
+    const savedContent = draft.content;
+    const savedVersion = draft.version;
+
+    setFileSaving(savedFileId, true);
     setFileError(null);
     setFileMessage(null);
 
     try {
-      const updated = await updateFile(workspaceId, file.id, {
-        content: draft.content,
-        expected_version: draft.version,
-      });
-      fileQuery.setData(updated);
-      setDraft({
-        fileId: updated.id,
-        content: updated.content,
-        savedContent: updated.content,
-        version: updated.version,
+      const updated = await updateFile(workspaceId, savedFileId, {
+        content: savedContent,
+        expected_version: savedVersion,
       });
       setData((current) =>
         current
@@ -373,8 +387,27 @@ export function WorkspacePage() {
             }
           : current,
       );
+
+      // The response may arrive after the user selected another file; only
+      // apply it to the detail/editor state when the saved file is still open.
+      if (selectedFileIdRef.current !== savedFileId) {
+        return;
+      }
+
+      fileQuery.setData(updated);
+      setDraft({
+        fileId: updated.id,
+        content: updated.content,
+        savedContent: updated.content,
+        version: updated.version,
+      });
+      setConflict(false);
       setFileMessage("File saved.");
     } catch (cause) {
+      if (selectedFileIdRef.current !== savedFileId) {
+        return;
+      }
+
       if (cause instanceof ApiError && cause.status === 409) {
         setConflict(true);
         setFileError(
@@ -386,7 +419,7 @@ export function WorkspacePage() {
         );
       }
     } finally {
-      setSavingFile(false);
+      setFileSaving(savedFileId, false);
     }
   }
 
@@ -462,6 +495,7 @@ export function WorkspacePage() {
     );
   } else if (fileQuery.data) {
     const file = fileQuery.data;
+    const savingCurrentFile = savingFileIds.has(file.id);
     preview = (
       <>
         <div className="workspace-preview__header">
@@ -504,7 +538,7 @@ export function WorkspacePage() {
                   className={`workspace-editor__status${dirty ? " workspace-editor__status--dirty" : ""}`}
                   aria-live="polite"
                 >
-                  {savingFile
+                  {savingCurrentFile
                     ? "Saving…"
                     : conflict
                       ? "Out of date"
@@ -516,9 +550,9 @@ export function WorkspacePage() {
                   className="button button--primary button--small"
                   type="button"
                   onClick={handleSaveFile}
-                  disabled={savingFile || !dirty || conflict}
+                  disabled={savingCurrentFile || !dirty || conflict}
                 >
-                  {savingFile ? "Saving…" : "Save"}
+                  {savingCurrentFile ? "Saving…" : "Save"}
                 </button>
               </div>
               {fileMessage && <Banner tone="success">{fileMessage}</Banner>}
@@ -542,7 +576,7 @@ export function WorkspacePage() {
                 key={file.id}
                 value={draft.content}
                 language={file.language ?? "PLAIN"}
-                readOnly={savingFile}
+                readOnly={savingCurrentFile}
                 onChange={(value) =>
                   setDraft((current) =>
                     current ? { ...current, content: value } : current,
