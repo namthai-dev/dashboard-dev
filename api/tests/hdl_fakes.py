@@ -1,7 +1,9 @@
+import asyncio
 import hashlib
 import io
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import BinaryIO
 from uuid import UUID, uuid4
 
@@ -14,6 +16,11 @@ from services.hdl_service.apps.errors import (
     WorkspaceNameConflict,
     WorkspaceNotFound,
     WorkspaceTooLarge,
+)
+from services.hdl_service.apps.ports import (
+    JobLimits,
+    ToolResult,
+    ToolSpec,
 )
 from services.hdl_service.domains.entities import (
     ArtifactKind,
@@ -32,6 +39,7 @@ from services.hdl_service.domains.entities import (
     Workspace,
     WorkspaceDetail,
 )
+from services.hdl_service.domains.paths import language_for_path
 
 _EPOCH = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -478,11 +486,93 @@ class FakeHdlRepository:
         self.jobs[job.id] = job
         return job
 
-    def seed_job_status(self, job_id: UUID | str, status: str) -> None:
-        """Force a job's status for cancelling terminal-state tests."""
+    def seed_queued_job(
+        self,
+        *,
+        manifest_files: list[tuple[str, str | bytes]] | None = None,
+        storage: "FakeHdlStorage | None" = None,
+        job_type: JobType = JobType.COMPILE,
+        top_module: str | None = None,
+    ) -> Job:
+        """Insert a workspace, revision, and queued job for worker tests."""
+        workspace = self.seed_workspace(top_module=top_module)
+        files = []
+        for path, content in manifest_files or []:
+            data = content.encode("utf-8") if isinstance(content, str) else content
+            sha256 = hashlib.sha256(data).hexdigest()
+            files.append(
+                RevisionFile(
+                    path=path,
+                    kind=FileKind.FILE,
+                    language=language_for_path(path),
+                    size_bytes=len(data),
+                    sha256=sha256,
+                )
+            )
+            if storage is not None:
+                storage.seed_object(
+                    f"hdl/workspaces/{workspace.id}/blobs/{sha256}", data
+                )
+
+        revision = RevisionDetail(
+            id=uuid4(),
+            workspace_id=workspace.id,
+            sequence=1,
+            message=None,
+            top_module=workspace.top_module,
+            simulation_top_module=workspace.simulation_top_module,
+            file_count=len(files),
+            created_by_user_id=workspace.created_by_user_id,
+            created_at=self._now(),
+            files=files,
+        )
+        self.revisions[revision.id] = revision
+
+        job = Job(
+            id=uuid4(),
+            workspace_id=workspace.id,
+            revision_id=revision.id,
+            revision_sequence=revision.sequence,
+            job_type=JobType(job_type),
+            status=JobStatus.QUEUED,
+            tool_name="yosys" if job_type == JobType.SYNTHESIZE else "icarus",
+            tool_version=None,
+            command=None,
+            top_module=top_module,
+            exit_code=None,
+            error_message=None,
+            created_by_user_id=workspace.created_by_user_id,
+            created_at=self._now(),
+            started_at=None,
+            finished_at=None,
+        )
+        self.jobs[job.id] = job
+        return job
+
+    def seed_job_status(
+        self,
+        job_id: UUID | str,
+        status: str,
+        started_at: datetime | None = None,
+    ) -> None:
+        """Force a job's status, and optionally its start time."""
         job_id = UUID(str(job_id))
         job = self.jobs[job_id]
-        self.jobs[job_id] = replace(job, status=JobStatus(status))
+        self.jobs[job_id] = replace(
+            job,
+            status=JobStatus(status),
+            started_at=(
+                job.started_at if started_at is None else started_at
+            ),
+        )
+
+    def artifact_names(self, job_id: UUID) -> list[str]:
+        """Return a job's artifact filenames in upload order."""
+        return [
+            artifact.filename
+            for artifact in self.artifacts.values()
+            if artifact.job_id == job_id
+        ]
 
     def seed_artifact(
         self,
@@ -716,3 +806,90 @@ class FakeHdlStorage:
     def remove(self, key: str) -> None:
         self.removes.append(key)
         self.objects.pop(key, None)
+
+    def seed_object(self, key: str, data: bytes) -> None:
+        """Store an object without recording it as a port upload."""
+        self.objects[key] = data
+
+
+class FakeToolchain:
+    """In-memory toolchain recording specs and returning configured results.
+
+    It also implements every adapter protocol, so it can be passed directly to
+    ``run_job`` in place of a real ``Toolchain``.
+    """
+
+    def __init__(
+        self,
+        result: ToolResult | None = None,
+        *,
+        cancel: bool = False,
+        exception: Exception | None = None,
+        files: dict[str, bytes] | None = None,
+        render_result: ToolResult | None = None,
+        render_exception: Exception | None = None,
+        render_files: dict[str, bytes] | None = None,
+    ) -> None:
+        self.result = result or ToolResult(
+            tool_name="fake",
+            tool_version="1.0",
+            command="fake",
+            exit_code=0,
+            log="ok\n",
+            generated=[],
+        )
+        self.render_result = render_result or ToolResult(
+            tool_name="netlistsvg",
+            tool_version="1.0",
+            command="netlistsvg",
+            exit_code=0,
+            log="rendered\n",
+            generated=[],
+        )
+        self.cancel = cancel
+        self.exception = exception
+        self.files = files or {}
+        self.render_exception = render_exception
+        self.render_files = render_files or {}
+        self.specs: list[ToolSpec] = []
+        self.renders: list[tuple[Path, str, JobLimits]] = []
+        self.compiler = self
+        self.simulator = self
+        self.synthesizer = self
+        self.schematic_renderer = self
+
+    @staticmethod
+    def _write_files(workdir: Path, files: dict[str, bytes]) -> None:
+        for path, data in files.items():
+            target = workdir / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+
+    async def _run(self, spec: ToolSpec) -> ToolResult:
+        if self.cancel:
+            raise asyncio.CancelledError
+        if self.exception is not None:
+            raise self.exception
+        self.specs.append(spec)
+        self._write_files(spec.workdir, self.files)
+        return self.result
+
+    async def compile(self, spec: ToolSpec) -> ToolResult:
+        return await self._run(spec)
+
+    async def simulate(self, spec: ToolSpec) -> ToolResult:
+        return await self._run(spec)
+
+    async def synthesize(self, spec: ToolSpec) -> ToolResult:
+        return await self._run(spec)
+
+    async def render(
+        self, workdir: Path, netlist_path: str, limits: JobLimits
+    ) -> ToolResult:
+        if self.cancel:
+            raise asyncio.CancelledError
+        if self.render_exception is not None:
+            raise self.render_exception
+        self.renders.append((workdir, netlist_path, limits))
+        self._write_files(workdir, self.render_files)
+        return self.render_result

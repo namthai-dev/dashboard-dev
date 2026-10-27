@@ -84,3 +84,7 @@ class QueueUnavailable(Exception):
 
 class StorageFailure(Exception):
     """Raised when artifact storage cannot complete an operation."""
+
+
+class ToolTimeout(Exception):
+    """Raised when an EDA tool process exceeds its wall-clock limit."""
