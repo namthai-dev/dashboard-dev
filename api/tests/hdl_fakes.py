@@ -7,9 +7,11 @@ from uuid import UUID, uuid4
 from services.hdl_service.apps.errors import (
     DirectoryImmutable,
     DuplicatePath,
+    EmptyWorkspace,
     PathConflict,
     WorkspaceNameConflict,
     WorkspaceNotFound,
+    WorkspaceTooLarge,
 )
 from services.hdl_service.domains.entities import (
     DeleteOutcome,
@@ -17,6 +19,8 @@ from services.hdl_service.domains.entities import (
     FileLanguage,
     FileRecord,
     RevisionDetail,
+    RevisionFile,
+    RevisionSummary,
     Workspace,
     WorkspaceDetail,
 )
@@ -33,10 +37,11 @@ def _parent_paths(path: str) -> list[str]:
 class FakeHdlRepository:
     """In-memory HDL repository implementing the workspace methods."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_workspace_bytes: int = 10485760) -> None:
         self.workspaces: dict[UUID, Workspace] = {}
         self.files: dict[UUID, FileRecord] = {}
         self.revisions: dict[UUID, RevisionDetail] = {}
+        self.max_workspace_bytes = max_workspace_bytes
         self.update_file_error: Exception | None = None
         self._tick = 0
 
@@ -340,6 +345,96 @@ class FakeHdlRepository:
             return DeleteOutcome.NOT_EMPTY
         del self.files[file_id]
         return DeleteOutcome.DELETED
+
+    async def create_revision(
+        self,
+        revision_id: UUID,
+        workspace_id: UUID,
+        message: str | None,
+        created_by_user_id: UUID,
+    ) -> RevisionDetail:
+        workspace = self.workspaces.get(workspace_id)
+        if workspace is None:
+            raise WorkspaceNotFound
+
+        records = await self.list_files(workspace_id)
+        file_records = [record for record in records if record.kind == FileKind.FILE]
+        if not file_records:
+            raise EmptyWorkspace
+        if sum(record.size_bytes for record in file_records) > (
+            self.max_workspace_bytes
+        ):
+            raise WorkspaceTooLarge
+
+        sequence = 1 + max(
+            (
+                revision.sequence
+                for revision in self.revisions.values()
+                if revision.workspace_id == workspace_id
+            ),
+            default=0,
+        )
+        files = [
+            RevisionFile(
+                path=record.path,
+                kind=record.kind,
+                language=record.language,
+                size_bytes=record.size_bytes,
+                sha256=record.content_sha256,
+            )
+            for record in records
+        ]
+        revision = RevisionDetail(
+            id=revision_id,
+            workspace_id=workspace_id,
+            sequence=sequence,
+            message=message,
+            top_module=workspace.top_module,
+            simulation_top_module=workspace.simulation_top_module,
+            file_count=len(file_records),
+            created_by_user_id=created_by_user_id,
+            created_at=self._now(),
+            files=files,
+        )
+        self.revisions[revision_id] = revision
+        return revision
+
+    async def list_revisions(
+        self, workspace_id: UUID
+    ) -> list[RevisionSummary]:
+        if workspace_id not in self.workspaces:
+            raise WorkspaceNotFound
+        revisions = sorted(
+            (
+                revision
+                for revision in self.revisions.values()
+                if revision.workspace_id == workspace_id
+            ),
+            key=lambda revision: revision.sequence,
+            reverse=True,
+        )
+        return [
+            RevisionSummary(
+                id=revision.id,
+                workspace_id=revision.workspace_id,
+                sequence=revision.sequence,
+                message=revision.message,
+                top_module=revision.top_module,
+                simulation_top_module=revision.simulation_top_module,
+                file_count=revision.file_count,
+                created_by_user_id=revision.created_by_user_id,
+                created_at=revision.created_at,
+            )
+            for revision in revisions
+        ]
+
+    async def get_revision(
+        self, workspace_id: UUID, revision_id: UUID
+    ) -> RevisionDetail | None:
+        revision = self.revisions.get(revision_id)
+        if revision is None or revision.workspace_id != workspace_id:
+            return None
+        return revision
 
 
 class FakeHdlStorage:

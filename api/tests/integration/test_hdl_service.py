@@ -3,7 +3,7 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
@@ -137,6 +137,56 @@ def migrated_schema() -> AsyncIterator[None]:
         yield
     finally:
         command.downgrade(config, "base")
+
+
+@pytest.fixture
+async def session_factory(migrated_schema) -> AsyncIterator[async_sessionmaker]:
+    """Yield a session factory against the migrated dev database."""
+    engine = create_async_engine(DATABASE_URL, pool_pre_ping=True)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        yield factory
+    finally:
+        await engine.dispose()
+
+
+async def seed_workspace_with_file(factory: async_sessionmaker) -> UUID:
+    """Create a workspace with one file and return its id."""
+    async with factory() as session:
+        repository = SqlAlchemyHdlRepository(session, 1000, 10485760)
+        workspace = await repository.add_workspace(
+            uuid4(), f"workspace-{uuid4()}", None, uuid4()
+        )
+        await repository.add_file(
+            uuid4(),
+            workspace.id,
+            "rtl/top.sv",
+            FileKind.FILE,
+            FileLanguage.SYSTEMVERILOG,
+            "a" * 64,
+            21,
+            uuid4(),
+        )
+        return workspace.id
+
+
+async def snapshot_in_session(factory: async_sessionmaker, workspace_id: UUID):
+    """Create a revision from its own independent session."""
+    async with factory() as session:
+        repository = SqlAlchemyHdlRepository(session, 1000, 10485760)
+        return await repository.create_revision(
+            uuid4(), workspace_id, None, uuid4()
+        )
+
+
+@pytest.mark.asyncio
+async def test_concurrent_snapshots_get_distinct_sequences(session_factory):
+    workspace_id = await seed_workspace_with_file(session_factory)
+    first, second = await asyncio.gather(
+        snapshot_in_session(session_factory, workspace_id),
+        snapshot_in_session(session_factory, workspace_id),
+    )
+    assert sorted([first.sequence, second.sequence]) == [1, 2]
 
 
 def test_workspace_round_trip_and_unique_name(migrated_schema) -> None:

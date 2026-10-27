@@ -1,15 +1,19 @@
+from typing import BinaryIO
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
+from fastapi.responses import StreamingResponse
 
 from services.hdl_service.apps.errors import (
     DirectoryImmutable,
     DirectoryNotEmpty,
     DuplicatePath,
+    EmptyWorkspace,
     FileNotFound,
     FileTooLarge,
     FileVersionConflict,
     PathConflict,
+    RevisionNotFound,
     StorageFailure,
     TooManyFiles,
     WorkspaceNameConflict,
@@ -30,6 +34,21 @@ from services.hdl_service.apps.files import (
 )
 from services.hdl_service.apps.files import (
     update_file as update_file_use_case,
+)
+from services.hdl_service.apps.revisions import (
+    create_revision as create_revision_use_case,
+)
+from services.hdl_service.apps.revisions import (
+    export_revision as export_revision_use_case,
+)
+from services.hdl_service.apps.revisions import (
+    export_workspace as export_workspace_use_case,
+)
+from services.hdl_service.apps.revisions import (
+    get_revision as get_revision_use_case,
+)
+from services.hdl_service.apps.revisions import (
+    list_revisions as list_revisions_use_case,
 )
 from services.hdl_service.apps.workspaces import (
     create_workspace as create_workspace_use_case,
@@ -55,6 +74,9 @@ from services.hdl_service.interfaces.http.schemas import (
     FileDetailResponse,
     FileSummaryResponse,
     FileUpdate,
+    RevisionCreate,
+    RevisionDetailResponse,
+    RevisionSummaryResponse,
     WorkspaceCreate,
     WorkspaceDetailResponse,
     WorkspaceResponse,
@@ -372,3 +394,135 @@ async def delete_file(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Directory not empty"
         ) from error
+
+
+def _zip_response(archive: BinaryIO, filename: str) -> StreamingResponse:
+    return StreamingResponse(
+        archive,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post(
+    "/workspaces/{workspace_id}/revisions",
+    status_code=status.HTTP_201_CREATED,
+    response_model=RevisionDetailResponse,
+)
+async def create_revision(
+    workspace_id: UUID,
+    payload: RevisionCreate,
+    repository: HdlRepositoryDep,
+    storage: HdlStorageDep,
+    current_user_id: CurrentUserId,
+) -> RevisionDetailResponse:
+    """Snapshot a workspace's current files and top modules."""
+    try:
+        revision = await create_revision_use_case(
+            repository,
+            storage,
+            workspace_id,
+            payload.message,
+            current_user_id,
+        )
+    except WorkspaceNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found"
+        ) from error
+    except (EmptyWorkspace, WorkspaceTooLarge) as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Workspace is empty or exceeds its size limit",
+        ) from error
+    return RevisionDetailResponse.model_validate(revision)
+
+
+@router.get(
+    "/workspaces/{workspace_id}/revisions",
+    response_model=list[RevisionSummaryResponse],
+)
+async def list_revisions(
+    workspace_id: UUID,
+    repository: HdlRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> list[RevisionSummaryResponse]:
+    """Return a workspace's revisions newest-first."""
+    try:
+        revisions = await list_revisions_use_case(repository, workspace_id)
+    except WorkspaceNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found"
+        ) from error
+    return [
+        RevisionSummaryResponse.model_validate(revision)
+        for revision in revisions
+    ]
+
+
+@router.get(
+    "/workspaces/{workspace_id}/revisions/{revision_id}",
+    response_model=RevisionDetailResponse,
+)
+async def get_revision(
+    workspace_id: UUID,
+    revision_id: UUID,
+    repository: HdlRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> RevisionDetailResponse:
+    """Return one revision with its manifest, or 404."""
+    try:
+        revision = await get_revision_use_case(
+            repository, workspace_id, revision_id
+        )
+    except RevisionNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Revision not found"
+        ) from error
+    return RevisionDetailResponse.model_validate(revision)
+
+
+@router.get("/workspaces/{workspace_id}/revisions/{revision_id}/download")
+async def download_revision(
+    workspace_id: UUID,
+    revision_id: UUID,
+    repository: HdlRepositoryDep,
+    storage: HdlStorageDep,
+    current_user_id: CurrentUserId,
+) -> StreamingResponse:
+    """Stream a revision snapshot as a ZIP archive."""
+    try:
+        archive, filename = await export_revision_use_case(
+            repository, storage, workspace_id, revision_id
+        )
+    except (WorkspaceNotFound, RevisionNotFound) as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Revision not found"
+        ) from error
+    except StorageFailure as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Storage unavailable"
+        ) from error
+    return _zip_response(archive, filename)
+
+
+@router.get("/workspaces/{workspace_id}/download")
+async def download_workspace(
+    workspace_id: UUID,
+    repository: HdlRepositoryDep,
+    storage: HdlStorageDep,
+    current_user_id: CurrentUserId,
+) -> StreamingResponse:
+    """Stream the current working copy as a ZIP archive."""
+    try:
+        archive, filename = await export_workspace_use_case(
+            repository, storage, workspace_id
+        )
+    except WorkspaceNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found"
+        ) from error
+    except StorageFailure as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Storage unavailable"
+        ) from error
+    return _zip_response(archive, filename)

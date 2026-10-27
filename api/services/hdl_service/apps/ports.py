@@ -9,6 +9,8 @@ from services.hdl_service.domains.entities import (
     FileKind,
     FileLanguage,
     FileRecord,
+    RevisionDetail,
+    RevisionSummary,
     Workspace,
     WorkspaceDetail,
 )
@@ -152,6 +154,20 @@ class HdlRepository(Protocol):
     async def delete_file(
         self, workspace_id: UUID, file_id: UUID
     ) -> DeleteOutcome: ...
+
+    async def create_revision(
+        self,
+        revision_id: UUID,
+        workspace_id: UUID,
+        message: str | None,
+        created_by_user_id: UUID,
+    ) -> RevisionDetail: ...
+
+    async def list_revisions(self, workspace_id: UUID) -> list[RevisionSummary]: ...
+
+    async def get_revision(
+        self, workspace_id: UUID, revision_id: UUID
+    ) -> RevisionDetail | None: ...
 
 
 class HdlStorage(Protocol):

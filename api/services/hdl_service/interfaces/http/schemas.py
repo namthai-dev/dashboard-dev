@@ -44,6 +44,12 @@ class FileUpdate(BaseModel):
     expected_version: int = Field(ge=1)
 
 
+class RevisionCreate(BaseModel):
+    """Fields submitted when snapshotting a workspace."""
+
+    message: str | None = Field(default=None, max_length=4000)
+
+
 class FileSummaryResponse(BaseModel):
     """Public representation of a workspace entry without its content."""
 
@@ -82,6 +88,24 @@ class RevisionSummaryResponse(BaseModel):
     file_count: int
     created_by_user_id: UUID
     created_at: datetime
+
+
+class RevisionFileResponse(BaseModel):
+    """One file entry recorded in a revision manifest."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    path: str
+    kind: FileKind
+    language: FileLanguage | None
+    size_bytes: int
+    sha256: str | None
+
+
+class RevisionDetailResponse(RevisionSummaryResponse):
+    """A snapshot with its full manifest."""
+
+    files: list[RevisionFileResponse]
 
 
 class WorkspaceResponse(BaseModel):

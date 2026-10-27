@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from uuid import UUID
 
 from sqlalchemy import delete, func, select, update
@@ -7,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from services.hdl_service.apps.errors import (
     DirectoryImmutable,
     DuplicatePath,
+    EmptyWorkspace,
     PathConflict,
     TooManyFiles,
     WorkspaceNameConflict,
@@ -18,6 +20,8 @@ from services.hdl_service.domains.entities import (
     FileKind,
     FileLanguage,
     FileRecord,
+    RevisionDetail,
+    RevisionFile,
     RevisionSummary,
     Workspace,
     WorkspaceDetail,
@@ -108,6 +112,27 @@ def _revision_summary(model: WorkspaceRevisionModel) -> RevisionSummary:
         ),
         created_by_user_id=model.created_by_user_id,
         created_at=model.created_at,
+    )
+
+
+def _revision_file(entry: dict) -> RevisionFile:
+    return RevisionFile(
+        path=entry["path"],
+        kind=FileKind(entry["kind"]),
+        language=(
+            FileLanguage(entry["language"])
+            if entry["language"] is not None
+            else None
+        ),
+        size_bytes=entry["size_bytes"],
+        sha256=entry["sha256"],
+    )
+
+
+def _revision_detail(model: WorkspaceRevisionModel) -> RevisionDetail:
+    return RevisionDetail(
+        **asdict(_revision_summary(model)),
+        files=[_revision_file(entry) for entry in model.manifest["files"]],
     )
 
 
@@ -432,3 +457,94 @@ class SqlAlchemyHdlRepository:
         await self._session.execute(delete(FileModel).where(FileModel.id == file_id))
         await self._session.commit()
         return DeleteOutcome.DELETED
+
+    async def create_revision(
+        self,
+        revision_id: UUID,
+        workspace_id: UUID,
+        message: str | None,
+        created_by_user_id: UUID,
+    ) -> RevisionDetail:
+        workspace = await self._session.scalar(
+            select(WorkspaceModel)
+            .where(WorkspaceModel.id == workspace_id)
+            .with_for_update()
+        )
+        if workspace is None:
+            raise WorkspaceNotFound
+
+        records = [
+            _file_record(model)
+            for model in await self._session.scalars(
+                select(FileModel)
+                .where(FileModel.workspace_id == workspace_id)
+                .order_by(FileModel.path)
+            )
+        ]
+        file_records = [record for record in records if record.kind == FileKind.FILE]
+        if not file_records:
+            await self._session.rollback()
+            raise EmptyWorkspace
+        if sum(record.size_bytes for record in file_records) > (
+            self._max_workspace_bytes
+        ):
+            await self._session.rollback()
+            raise WorkspaceTooLarge
+
+        max_sequence = await self._session.scalar(
+            select(func.max(WorkspaceRevisionModel.sequence)).where(
+                WorkspaceRevisionModel.workspace_id == workspace_id
+            )
+        )
+        model = WorkspaceRevisionModel(
+            id=revision_id,
+            workspace_id=workspace_id,
+            sequence=(max_sequence or 0) + 1,
+            message=message,
+            manifest={
+                "files": [
+                    {
+                        "path": record.path,
+                        "kind": record.kind.value,
+                        "language": (
+                            record.language.value
+                            if record.language is not None
+                            else None
+                        ),
+                        "size_bytes": record.size_bytes,
+                        "sha256": record.content_sha256,
+                    }
+                    for record in records
+                ],
+                "top_module": workspace.top_module,
+                "simulation_top_module": workspace.simulation_top_module,
+            },
+            top_module=workspace.top_module,
+            simulation_top_module=workspace.simulation_top_module,
+            created_by_user_id=created_by_user_id,
+        )
+        self._session.add(model)
+        await self._session.commit()
+        await self._session.refresh(model)
+        return _revision_detail(model)
+
+    async def list_revisions(self, workspace_id: UUID) -> list[RevisionSummary]:
+        if await self._session.get(WorkspaceModel, workspace_id) is None:
+            raise WorkspaceNotFound
+        models = await self._session.scalars(
+            select(WorkspaceRevisionModel)
+            .where(WorkspaceRevisionModel.workspace_id == workspace_id)
+            .order_by(WorkspaceRevisionModel.sequence.desc())
+        )
+        return [_revision_summary(model) for model in models]
+
+    async def get_revision(
+        self, workspace_id: UUID, revision_id: UUID
+    ) -> RevisionDetail | None:
+        model = await self._session.scalar(
+            select(WorkspaceRevisionModel).where(
+                WorkspaceRevisionModel.id == revision_id,
+                WorkspaceRevisionModel.workspace_id == workspace_id,
+            )
+        )
+        return _revision_detail(model) if model is not None else None
