@@ -9,8 +9,6 @@ _METADATA_COMMANDS = frozenset({"$comment", "$date", "$version"})
 _DUMP_COMMANDS = frozenset({"$dumpvars", "$dumpall", "$dumpon", "$dumpoff"})
 _SCALAR_STARTS = frozenset("01xXzZ")
 _VECTOR_CHARS = frozenset("01xz")
-# Bounds the padding a single declaration can force on every change.
-_MAX_WIDTH = 1024
 
 
 @dataclass(frozen=True)
@@ -65,22 +63,21 @@ def _next_token(tokens: Iterator[str]) -> str:
         raise InvalidWaveform from None
 
 
-def _signal(parts: list[str], scope: str) -> WaveformSignal | None:
-    """Build a signal for a supported $var declaration, or None if unsupported."""
+def _declaration(
+    parts: list[str], max_width: int
+) -> tuple[str, str, int] | None:
+    """Return a supported $var's identifier, name, and width, or None to skip it."""
     kind, width_text, identifier = parts[0], parts[1], parts[2]
-    if kind not in _SUPPORTED_TYPES or not width_text.isdigit():
+    if kind not in _SUPPORTED_TYPES:
         return None
-    width = int(width_text)
-    if width < 1 or width > _MAX_WIDTH:
+    try:
+        width = int(width_text)
+    except ValueError:
         return None
+    if width < 1 or width > max_width:
+        raise InvalidWaveform
     name = parts[3] if len(parts) >= 4 else identifier
-    return WaveformSignal(
-        identifier=identifier,
-        name=name,
-        scope=scope,
-        width=width,
-        changes=[],
-    )
+    return identifier, name, width
 
 
 def _vector_value(raw: str) -> str:
@@ -91,8 +88,18 @@ def _vector_value(raw: str) -> str:
     return value
 
 
-def parse_vcd(data: bytes, *, max_signals: int, max_changes: int) -> Waveform:
-    """Parse VCD bytes into signals and changes, bounded by the given caps."""
+def parse_vcd(
+    data: bytes,
+    *,
+    max_signals: int,
+    max_changes: int,
+    max_width: int = 65536,
+) -> Waveform:
+    """Parse VCD bytes into signals and changes, bounded by the given caps.
+
+    A supported declaration whose width is below 1 or above ``max_width`` raises
+    ``InvalidWaveform`` rather than being silently dropped.
+    """
     tokens = _tokens(data.decode("utf-8", errors="replace"))
     timescale = ""
     scope: list[str] = []
@@ -121,16 +128,21 @@ def parse_vcd(data: bytes, *, max_signals: int, max_changes: int) -> Waveform:
                 parts = _take_until_end(tokens)
                 if len(parts) >= 3:
                     identifier = parts[2]
-                    signal = _signal(parts, ".".join(scope))
-                    if signal is None:
+                    declaration = _declaration(parts, max_width)
+                    if declaration is None:
                         ignored.add(identifier)
-                        if parts[0] in _SUPPORTED_TYPES:
-                            truncated = True
                     elif identifier not in tracked and identifier not in ignored:
                         if len(signals) >= max_signals:
                             truncated = True
                             ignored.add(identifier)
                         else:
+                            signal = WaveformSignal(
+                                identifier=declaration[0],
+                                name=declaration[1],
+                                scope=".".join(scope),
+                                width=declaration[2],
+                                changes=[],
+                            )
                             tracked[identifier] = signal
                             signals.append(signal)
             elif token == "$enddefinitions":

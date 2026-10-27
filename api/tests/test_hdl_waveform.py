@@ -126,3 +126,71 @@ def test_changes_to_declared_signals_beyond_the_cap_are_ignored():
     waveform = parse_vcd(SAMPLE.encode(), max_signals=1, max_changes=100)
     assert waveform.end_time == 10
     assert waveform.signals[0].changes == [(0, "0"), (5, "1"), (10, "0")]
+
+
+def test_allows_wide_vector_up_to_max_width():
+    vcd = b"""$timescale 1ns $end
+$scope module tb $end
+$var wire 2048 # data $end
+$upscope $end
+$enddefinitions $end
+#0
+b1 #
+"""
+    waveform = parse_vcd(vcd, max_signals=10, max_changes=10)
+    (data,) = waveform.signals
+    assert data.width == 2048
+    assert data.changes == [(0, "0" * 2047 + "1")]
+    assert waveform.truncated is False
+
+
+def test_width_above_max_width_raises():
+    wide = b"""$scope module tb $end
+$var wire 65537 # data $end
+$enddefinitions $end
+#0
+b1 #
+"""
+    with pytest.raises(InvalidWaveform):
+        parse_vcd(wide, max_signals=10, max_changes=10)
+
+    custom = b"""$scope module tb $end
+$var wire 9 # data $end
+$enddefinitions $end
+#0
+b1 #
+"""
+    with pytest.raises(InvalidWaveform):
+        parse_vcd(custom, max_signals=10, max_changes=10, max_width=8)
+
+
+def test_non_positive_width_raises():
+    vcd = b"""$scope module tb $end
+$var wire 0 ! clk $end
+$enddefinitions $end
+#0
+0!
+"""
+    with pytest.raises(InvalidWaveform):
+        parse_vcd(vcd, max_signals=10, max_changes=10)
+
+
+def test_deep_scope_stack_with_many_ignored_vars_stays_bounded():
+    depth = 10_000
+    scopes = "".join(f"$scope module s{level} $end\n" for level in range(depth))
+    declarations = "".join(
+        f"$var wire 1 v{index} sig{index} $end\n" for index in range(500)
+    )
+    vcd = (
+        f"$timescale 1ns $end\n{scopes}{declarations}"
+        "$enddefinitions $end\n#0\n0v0\n"
+    ).encode()
+
+    waveform = parse_vcd(vcd, max_signals=2, max_changes=10)
+
+    assert [signal.identifier for signal in waveform.signals] == ["v0", "v1"]
+    assert waveform.signals[0].scope == ".".join(
+        f"s{level}" for level in range(depth)
+    )
+    assert waveform.signals[0].changes == [(0, "0")]
+    assert waveform.truncated is True
