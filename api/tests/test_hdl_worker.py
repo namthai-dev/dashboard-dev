@@ -401,6 +401,26 @@ async def test_timeout_uploads_partial_tool_log():
     assert storage.objects[artifacts[0].object_key] == b"partial output\n"
 
 
+async def test_partial_log_symlink_is_not_uploaded(tmp_path):
+    secret = tmp_path / "secret.txt"
+    secret.write_text("sentinel-secret\n")
+    repository = FakeHdlRepository()
+    storage = FakeHdlStorage()
+    job = repository.seed_queued_job()
+    toolchain = FakeToolchain(
+        exception=ToolTimeout("over"),
+        links={TOOL_LOG_NAME: str(secret)},
+    )
+
+    await run_job(job.id, repository, storage, toolchain, LIMITS)
+
+    assert repository.jobs[job.id].status is JobStatus.FAILED
+    assert repository.artifact_names(job.id) == []
+    assert all(
+        b"sentinel-secret" not in data for data in storage.objects.values()
+    )
+
+
 async def test_cancellation_uploads_partial_tool_log():
     repository = FakeHdlRepository()
     storage = FakeHdlStorage()

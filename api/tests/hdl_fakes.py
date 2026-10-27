@@ -826,6 +826,7 @@ class FakeToolchain:
         cancel: bool = False,
         exception: Exception | None = None,
         files: dict[str, bytes] | None = None,
+        links: dict[str, str] | None = None,
         render_result: ToolResult | None = None,
         render_exception: Exception | None = None,
         render_files: dict[str, bytes] | None = None,
@@ -849,6 +850,7 @@ class FakeToolchain:
         self.cancel = cancel
         self.exception = exception
         self.files = files or {}
+        self.links = links or {}
         self.render_exception = render_exception
         self.render_files = render_files or {}
         self.specs: list[ToolSpec] = []
@@ -865,9 +867,18 @@ class FakeToolchain:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
 
+    @staticmethod
+    def _write_links(workdir: Path, links: dict[str, str]) -> None:
+        for path, target in links.items():
+            link = workdir / path
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.unlink(missing_ok=True)
+            link.symlink_to(target)
+
     async def _run(self, spec: ToolSpec) -> ToolResult:
         self.specs.append(spec)
         self._write_files(spec.workdir, self.files)
+        self._write_links(spec.workdir, self.links)
         if self.cancel:
             raise asyncio.CancelledError
         if self.exception is not None:

@@ -1,7 +1,9 @@
 import asyncio
 import hashlib
 import logging
+import os
 import shutil
+import stat
 import tempfile
 from io import BytesIO
 from pathlib import Path
@@ -221,20 +223,45 @@ async def _upload_tool_result(
     return uploaded
 
 
+def _read_regular_file(path: Path) -> bytes:
+    """Read a regular file, refusing to follow a symlink at the final component."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise OSError(f"{path} is not a regular file")
+        return stream.read()
+
+
 async def _upload_partial_log(
     storage: HdlStorage,
     repository: HdlRepository,
     job: Job,
     workdir: Path | None,
 ) -> None:
-    """Best-effort upload of an adapter's tool log after a timeout or cancellation."""
+    """Best-effort upload of an adapter's tool log after a timeout or cancellation.
+
+    The tool is user-controlled, so the log must be a regular file that really
+    lives inside the work directory; a symlink could otherwise exfiltrate any
+    file the worker user can read.
+    """
     if workdir is None:
         return
     try:
         path = workdir / TOOL_LOG_NAME
-        if not path.is_file():
+        info = path.lstat()
+        if stat.S_ISLNK(info.st_mode):
+            logger.warning("Skipping symlinked partial tool log: %s", path)
             return
-        data = await run_in_threadpool(path.read_bytes)
+        if not stat.S_ISREG(info.st_mode):
+            logger.warning("Skipping non-regular partial tool log: %s", path)
+            return
+        if not path.resolve().is_relative_to(workdir.resolve()):
+            logger.warning(
+                "Skipping partial tool log outside the work directory: %s", path
+            )
+            return
+
+        data = await run_in_threadpool(_read_regular_file, path)
         if not data:
             return
         await _upload_artifact(
@@ -246,6 +273,8 @@ async def _upload_partial_log(
             _LOG_CONTENT_TYPE,
             data,
         )
+    except FileNotFoundError:
+        return
     except Exception:
         logger.warning(
             "Failed to upload the partial tool log for job %s", job.id, exc_info=True
