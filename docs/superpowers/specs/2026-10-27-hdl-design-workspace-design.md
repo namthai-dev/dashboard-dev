@@ -515,7 +515,8 @@ read from MinIO and parsed in a threadpool so the event loop is not blocked.
 
 Values are `0`, `1`, `x`, `z` for scalars and binary strings for vectors. Signals appear
 in declaration order, capped at `HDL_MAX_WAVEFORM_SIGNALS`. `truncated` is true when the
-signal cap or the change cap was hit; the response still succeeds.
+signal cap or the change cap was hit; the response still succeeds. A declared signal
+width below 1 or above 65 536 bits is invalid and produces a 422, not a truncation.
 
 ## 8. Storage and EDA execution
 
