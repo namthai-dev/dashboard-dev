@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: install up down run migrate-up migration-create test lint logs status
+.PHONY: install up down run worker migrate-up migration-create test lint logs status
 
 install:
 	cd api && uv sync
@@ -17,6 +17,9 @@ run:
 	(cd api && uv run uvicorn main:app --reload --port 8000) & \
 	(cd web && npm start) & \
 	wait
+
+worker:
+	cd api && uv run python -m services.hdl_service.worker
 
 migrate-up:
 	cd api && uv run alembic -c migrations/$(SERVICE)/alembic.ini upgrade head

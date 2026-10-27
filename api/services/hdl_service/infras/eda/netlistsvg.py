@@ -16,6 +16,16 @@ TOOL_NAME = "netlistsvg"
 _SCHEMATIC_PATH = "build/schematic.svg"
 _VERSION_LOG_NAME = "version.log"
 _VERSION_TIMEOUT_SECONDS = 5
+# Node reserves close to 1 GiB of virtual address space at startup, so the
+# generic address-space budget aborts netlistsvg before it can render.
+_RENDER_MEMORY_BYTES = 2 * 1024**3
+
+
+def _runtime_limits(limits: JobLimits) -> JobLimits:
+    """Raise the address-space budget to what Node's V8 runtime needs."""
+    return dataclasses.replace(
+        limits, memory_bytes=max(limits.memory_bytes, _RENDER_MEMORY_BYTES)
+    )
 
 
 async def _tool_version(workdir: Path, limits: JobLimits) -> str:
@@ -25,7 +35,7 @@ async def _tool_version(workdir: Path, limits: JobLimits) -> str:
     ``"unknown"``; ``CancelledError`` is not swallowed.
     """
     probe_limits = dataclasses.replace(
-        limits, timeout_seconds=_VERSION_TIMEOUT_SECONDS
+        _runtime_limits(limits), timeout_seconds=_VERSION_TIMEOUT_SECONDS
     )
     log_path = workdir / _VERSION_LOG_NAME
     try:
@@ -56,8 +66,11 @@ class NetlistsvgRenderer:
         ``render-log.txt``.
         """
         args = ["netlistsvg", netlist_path, "-o", _SCHEMATIC_PATH]
+        runtime_limits = _runtime_limits(limits)
         tool_version = await _tool_version(workdir, limits)
-        exit_code = await run_tool(args, workdir, workdir / TOOL_LOG_NAME, limits)
+        exit_code = await run_tool(
+            args, workdir, workdir / TOOL_LOG_NAME, runtime_limits
+        )
         generated = []
         if (workdir / _SCHEMATIC_PATH).is_file():
             generated.append(

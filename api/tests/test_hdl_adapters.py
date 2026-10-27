@@ -394,6 +394,26 @@ async def test_yosys_version_probe_uses_managed_runner(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_netlistsvg_raises_address_space_for_node(tmp_path, monkeypatch):
+    """Node reserves ~1 GiB of address space, so the generic budget kills it."""
+    calls = []
+
+    async def fake_run_tool(args, cwd, log_path, limits):
+        calls.append(limits)
+        log_path.write_text("1.0.2\n")
+        return 0
+
+    monkeypatch.setattr(netlistsvg, "run_tool", fake_run_tool)
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build/netlist.json").write_text("{}")
+
+    await NetlistsvgRenderer().render(tmp_path, "build/netlist.json", LIMITS)
+
+    assert calls
+    assert all(item.memory_bytes >= 2 * 1024**3 for item in calls)
+
+
+@pytest.mark.asyncio
 async def test_netlistsvg_version_probe_uses_managed_runner(tmp_path, monkeypatch):
     calls = []
 
