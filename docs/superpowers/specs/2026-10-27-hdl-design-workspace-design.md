@@ -473,7 +473,7 @@ streamed with `Content-Disposition: attachment` and
 | POST | `/workspaces/{workspace_id}/jobs` | `{job_type, revision_id}` | 201 `Job` | 401, 404, 409, 422, 502 |
 | GET | `/workspaces/{workspace_id}/jobs?job_type=&status=&revision_id=` | — | 200 `Job[]`, newest first | 401, 404, 422 |
 | GET | `/jobs/{job_id}` | — | 200 `JobDetail` | 401, 404 |
-| POST | `/jobs/{job_id}/cancel` | — | 200 `Job` | 401, 404, 409 |
+| POST | `/jobs/{job_id}/cancel` | — | 200 `Job` | 401, 404, 409, 502 |
 | GET | `/job-artifacts/{artifact_id}/download` | — | 200 stream | 401, 404, 502 |
 | GET | `/job-artifacts/{artifact_id}/waveform` | — | 200 `Waveform` | 401, 404, 413, 415, 422 |
 
