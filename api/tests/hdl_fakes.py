@@ -866,12 +866,12 @@ class FakeToolchain:
             target.write_bytes(data)
 
     async def _run(self, spec: ToolSpec) -> ToolResult:
+        self.specs.append(spec)
+        self._write_files(spec.workdir, self.files)
         if self.cancel:
             raise asyncio.CancelledError
         if self.exception is not None:
             raise self.exception
-        self.specs.append(spec)
-        self._write_files(spec.workdir, self.files)
         return self.result
 
     async def compile(self, spec: ToolSpec) -> ToolResult:
@@ -886,10 +886,10 @@ class FakeToolchain:
     async def render(
         self, workdir: Path, netlist_path: str, limits: JobLimits
     ) -> ToolResult:
+        self.renders.append((workdir, netlist_path, limits))
+        self._write_files(workdir, self.render_files)
         if self.cancel:
             raise asyncio.CancelledError
         if self.render_exception is not None:
             raise self.render_exception
-        self.renders.append((workdir, netlist_path, limits))
-        self._write_files(workdir, self.render_files)
         return self.render_result

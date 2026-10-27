@@ -8,8 +8,10 @@ import pytest
 from services.hdl_service.apps.errors import ToolTimeout
 from services.hdl_service.apps.job_runner import run_job
 from services.hdl_service.apps.ports import (
+    TOOL_LOG_NAME,
     GeneratedFile,
     JobLimits,
+    Toolchain,
     ToolResult,
 )
 from services.hdl_service.domains.entities import ArtifactKind, JobStatus, JobType
@@ -243,6 +245,179 @@ async def test_renderer_failure_keeps_netlist_artifact():
     assert toolchain.renders == [(toolchain.specs[0].workdir, "build/netlist.json", LIMITS)]
 
 
+async def test_synthesis_with_real_toolchain_renders_schematic():
+    repository = FakeHdlRepository()
+    storage = FakeHdlStorage()
+    job = repository.seed_queued_job(
+        storage=storage,
+        manifest_files=[("top.sv", "module top; endmodule")],
+        job_type=JobType.SYNTHESIZE,
+        top_module="top",
+    )
+    fake = FakeToolchain(
+        result=_result(
+            tool_name="yosys",
+            command="yosys -p synth",
+            generated=[
+                GeneratedFile(
+                    kind=ArtifactKind.NETLIST,
+                    path="build/netlist.json",
+                    filename="build_netlist.json",
+                    content_type="application/json",
+                )
+            ],
+        ),
+        files={"build/netlist.json": b"{}"},
+        render_result=_result(
+            tool_name="netlistsvg",
+            command="netlistsvg",
+            generated=[
+                GeneratedFile(
+                    kind=ArtifactKind.SCHEMATIC,
+                    path="build/schematic.svg",
+                    filename="build_schematic.svg",
+                    content_type="image/svg+xml",
+                )
+            ],
+        ),
+        render_files={"build/schematic.svg": b"<svg/>"},
+    )
+    toolchain = Toolchain(
+        compiler=fake.compiler,
+        simulator=fake.simulator,
+        synthesizer=fake.synthesizer,
+        schematic_renderer=fake.schematic_renderer,
+    )
+
+    await run_job(job.id, repository, storage, toolchain, LIMITS)
+
+    finished = repository.jobs[job.id]
+    assert finished.status is JobStatus.SUCCEEDED
+    assert finished.tool_name == "yosys"
+    artifacts = await repository.list_artifacts(job.id)
+    assert ArtifactKind.SCHEMATIC in {artifact.kind for artifact in artifacts}
+    assert fake.renders == [(fake.specs[0].workdir, "build/netlist.json", LIMITS)]
+
+
+@pytest.mark.parametrize("job_type", [JobType.COMPILE, JobType.SIMULATE])
+async def test_renderer_skipped_for_non_synthesis_jobs(job_type):
+    repository = FakeHdlRepository()
+    job = repository.seed_queued_job(job_type=job_type)
+    toolchain = FakeToolchain()
+
+    await run_job(job.id, repository, FakeHdlStorage(), toolchain, LIMITS)
+
+    assert repository.jobs[job.id].status is JobStatus.SUCCEEDED
+    assert toolchain.renders == []
+
+
+async def test_renderer_skipped_when_synthesis_fails():
+    repository = FakeHdlRepository()
+    job = repository.seed_queued_job(
+        job_type=JobType.SYNTHESIZE, top_module="top"
+    )
+    toolchain = FakeToolchain(
+        result=_result(
+            tool_name="yosys",
+            exit_code=1,
+            log="synthesis failed\n",
+            generated=[
+                GeneratedFile(
+                    kind=ArtifactKind.NETLIST,
+                    path="build/netlist.json",
+                    filename="build_netlist.json",
+                    content_type="application/json",
+                )
+            ],
+        ),
+        files={"build/netlist.json": b"{}"},
+    )
+
+    await run_job(job.id, repository, FakeHdlStorage(), toolchain, LIMITS)
+
+    assert repository.jobs[job.id].status is JobStatus.FAILED
+    assert toolchain.renders == []
+
+
+async def test_renderer_skipped_without_netlist():
+    repository = FakeHdlRepository()
+    job = repository.seed_queued_job(
+        job_type=JobType.SYNTHESIZE, top_module="top"
+    )
+    toolchain = FakeToolchain()
+
+    await run_job(job.id, repository, FakeHdlStorage(), toolchain, LIMITS)
+
+    assert repository.jobs[job.id].status is JobStatus.SUCCEEDED
+    assert toolchain.renders == []
+
+
+async def test_oversized_generated_file_is_skipped():
+    limits = JobLimits(
+        timeout_seconds=5,
+        cpu_seconds=5,
+        memory_bytes=256 * 1024 * 1024,
+        fsize_bytes=4,
+        max_procs=16,
+        max_nofile=64,
+    )
+    repository = FakeHdlRepository()
+    storage = FakeHdlStorage()
+    job = repository.seed_queued_job()
+    toolchain = FakeToolchain(
+        result=_result(
+            generated=[
+                GeneratedFile(
+                    kind=ArtifactKind.VCD,
+                    path="big.vcd",
+                    filename="big.vcd",
+                    content_type="text/plain",
+                )
+            ]
+        ),
+        files={"big.vcd": b"12345"},
+    )
+
+    await run_job(job.id, repository, storage, toolchain, limits)
+
+    assert repository.jobs[job.id].status is JobStatus.SUCCEEDED
+    assert repository.artifact_names(job.id) == ["log.txt"]
+
+
+async def test_timeout_uploads_partial_tool_log():
+    repository = FakeHdlRepository()
+    storage = FakeHdlStorage()
+    job = repository.seed_queued_job()
+    toolchain = FakeToolchain(
+        exception=ToolTimeout("over"),
+        files={TOOL_LOG_NAME: b"partial output\n"},
+    )
+
+    await run_job(job.id, repository, storage, toolchain, LIMITS)
+
+    assert repository.jobs[job.id].status is JobStatus.FAILED
+    artifacts = await repository.list_artifacts(job.id)
+    assert [artifact.filename for artifact in artifacts] == [TOOL_LOG_NAME]
+    assert storage.objects[artifacts[0].object_key] == b"partial output\n"
+
+
+async def test_cancellation_uploads_partial_tool_log():
+    repository = FakeHdlRepository()
+    storage = FakeHdlStorage()
+    job = repository.seed_queued_job()
+    toolchain = FakeToolchain(
+        cancel=True, files={TOOL_LOG_NAME: b"partial output\n"}
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await run_job(job.id, repository, storage, toolchain, LIMITS)
+
+    assert repository.jobs[job.id].status is JobStatus.CANCELLED
+    artifacts = await repository.list_artifacts(job.id)
+    assert [artifact.filename for artifact in artifacts] == [TOOL_LOG_NAME]
+    assert storage.objects[artifacts[0].object_key] == b"partial output\n"
+
+
 async def test_run_job_skips_when_claim_fails():
     repository = FakeHdlRepository()
     job = repository.seed_queued_job()
@@ -289,6 +464,7 @@ async def test_timeout_marks_job_failed():
     finished = repository.jobs[job.id]
     assert finished.status is JobStatus.FAILED
     assert finished.error_message == "Timed out after 5 seconds"
+    assert repository.artifact_names(job.id) == []
 
 
 async def test_unexpected_exception_marks_job_failed():

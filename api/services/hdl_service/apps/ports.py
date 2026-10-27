@@ -109,7 +109,11 @@ class Toolchain:
     compiler: Compiler
     simulator: Simulator
     synthesizer: Synthesizer
-    renderer: SchematicRenderer
+    schematic_renderer: SchematicRenderer
+
+
+TOOL_LOG_NAME = "tool.log"
+"""File adapters write their tool log to inside the job work directory."""
 
 
 class HdlRepository(Protocol):

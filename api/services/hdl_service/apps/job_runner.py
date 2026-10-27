@@ -14,6 +14,7 @@ from services.hdl_service.apps.errors import (
     ToolTimeout,
 )
 from services.hdl_service.apps.ports import (
+    TOOL_LOG_NAME,
     HdlRepository,
     HdlStorage,
     JobLimits,
@@ -38,6 +39,7 @@ _ARTIFACT_KEY = (
     "hdl/workspaces/{workspace_id}/jobs/{job_id}/artifacts/{artifact_id}/{filename}"
 )
 _SOURCE_SUFFIXES = (".v", ".sv")
+_NETLIST_PATH = "build/netlist.json"
 _LOG_FILENAME = "log.txt"
 _RENDER_LOG_FILENAME = "render-log.txt"
 _LOG_CONTENT_TYPE = "text/plain; charset=utf-8"
@@ -151,6 +153,34 @@ async def _upload_artifact(
     )
 
 
+def _upload_target(
+    workdir: Path, relative_path: str, max_bytes: int
+) -> Path | None:
+    """Return the file to upload, or None when the output must be skipped."""
+    root = workdir.resolve()
+    target = (workdir / relative_path).resolve()
+    if not target.is_relative_to(root):
+        logger.warning(
+            "Skipping generated file outside the work directory: %s", relative_path
+        )
+        return None
+    if not target.is_file():
+        logger.warning("Skipping missing generated file: %s", relative_path)
+        return None
+    size = target.stat().st_size
+    if size == 0:
+        logger.info("Skipping zero-byte generated file: %s", relative_path)
+        return None
+    if size > max_bytes:
+        logger.warning(
+            "Skipping oversized generated file: %s (%s bytes)",
+            relative_path,
+            size,
+        )
+        return None
+    return target
+
+
 async def _upload_tool_result(
     storage: HdlStorage,
     repository: HdlRepository,
@@ -158,8 +188,9 @@ async def _upload_tool_result(
     workdir: Path,
     result: ToolResult,
     log_filename: str,
-) -> None:
-    """Upload a tool's log and generated files, skipping unsafe or empty output."""
+    limits: JobLimits,
+) -> set[str]:
+    """Upload a tool's log and generated files, returning uploaded relative paths."""
     log = result.log if result.log else _EMPTY_LOG
     await _upload_artifact(
         storage,
@@ -171,22 +202,12 @@ async def _upload_tool_result(
         log.encode("utf-8"),
     )
 
-    root = workdir.resolve()
+    uploaded = set()
     for generated in result.generated:
-        target = (workdir / generated.path).resolve()
-        if not target.is_relative_to(root):
-            logger.warning(
-                "Skipping generated file outside the work directory: %s",
-                generated.path,
-            )
-            continue
-        if not target.is_file():
-            logger.warning("Skipping missing generated file: %s", generated.path)
+        target = _upload_target(workdir, generated.path, limits.fsize_bytes)
+        if target is None:
             continue
         data = await run_in_threadpool(target.read_bytes)
-        if not data:
-            logger.info("Skipping zero-byte generated file: %s", generated.path)
-            continue
         await _upload_artifact(
             storage,
             repository,
@@ -195,6 +216,39 @@ async def _upload_tool_result(
             generated.path,
             generated.content_type,
             data,
+        )
+        uploaded.add(generated.path)
+    return uploaded
+
+
+async def _upload_partial_log(
+    storage: HdlStorage,
+    repository: HdlRepository,
+    job: Job,
+    workdir: Path | None,
+) -> None:
+    """Best-effort upload of an adapter's tool log after a timeout or cancellation."""
+    if workdir is None:
+        return
+    try:
+        path = workdir / TOOL_LOG_NAME
+        if not path.is_file():
+            return
+        data = await run_in_threadpool(path.read_bytes)
+        if not data:
+            return
+        await _upload_artifact(
+            storage,
+            repository,
+            job,
+            ArtifactKind.LOG,
+            TOOL_LOG_NAME,
+            _LOG_CONTENT_TYPE,
+            data,
+        )
+    except Exception:
+        logger.warning(
+            "Failed to upload the partial tool log for job %s", job.id, exc_info=True
         )
 
 
@@ -264,16 +318,26 @@ async def run_job(
         tool_version = result.tool_version
         command = result.command
         exit_code = result.exit_code
-        await _upload_tool_result(
-            storage, repository, job, workdir, result, _LOG_FILENAME
+        uploaded = await _upload_tool_result(
+            storage, repository, job, workdir, result, _LOG_FILENAME, limits
         )
 
-        if job.job_type == JobType.SYNTHESIZE and result.exit_code == 0:
+        if (
+            job.job_type == JobType.SYNTHESIZE
+            and result.exit_code == 0
+            and _NETLIST_PATH in uploaded
+        ):
             rendered = await toolchain.schematic_renderer.render(
-                workdir, "build/netlist.json", limits
+                workdir, _NETLIST_PATH, limits
             )
             await _upload_tool_result(
-                storage, repository, job, workdir, rendered, _RENDER_LOG_FILENAME
+                storage,
+                repository,
+                job,
+                workdir,
+                rendered,
+                _RENDER_LOG_FILENAME,
+                limits,
             )
             if rendered.exit_code != 0:
                 await repository.finish_job(
@@ -309,6 +373,7 @@ async def run_job(
             None,
         )
     except ToolTimeout:
+        await _upload_partial_log(storage, repository, job, workdir)
         await repository.finish_job(
             job.id,
             JobStatus.FAILED,
@@ -319,6 +384,7 @@ async def run_job(
             f"Timed out after {limits.timeout_seconds} seconds",
         )
     except asyncio.CancelledError:
+        await _upload_partial_log(storage, repository, job, workdir)
         await repository.finish_job(
             job.id,
             JobStatus.CANCELLED,
