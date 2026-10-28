@@ -16,11 +16,15 @@ import { RevisionDetailPage } from "./pages/RevisionDetailPage";
 import { RevisionPage } from "./pages/RevisionPage";
 import { WorkspacePage } from "./pages/WorkspacePage";
 import { AuthProvider } from "./stores/auth";
+import { BreadcrumbProvider } from "./stores/breadcrumbs";
+import { ThemeProvider } from "./stores/theme";
 
 export function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
+    <ThemeProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <BreadcrumbProvider>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route element={<GuestOnly />}>
@@ -51,7 +55,9 @@ export function App() {
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
-      </AuthProvider>
-    </BrowserRouter>
+          </BreadcrumbProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }

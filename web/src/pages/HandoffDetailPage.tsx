@@ -24,6 +24,7 @@ import { getProject } from "../services/projects";
 import { getRevision } from "../services/rtl";
 import { getUsers } from "../services/users";
 import { useAuth } from "../stores/auth";
+import { useBreadcrumbs } from "../stores/breadcrumbs";
 import type { HandoffDetail, User } from "../types";
 
 const CONFLICT_MESSAGE =
@@ -209,6 +210,23 @@ export function HandoffDetailPage() {
     }
   }
 
+  useBreadcrumbs([
+    { label: "Handoffs", to: "/handoffs" },
+    ...(data?.project
+      ? [{ label: data.project.name, to: `/projects/${data.project.id}` }]
+      : []),
+    ...(data?.revision
+      ? [
+          {
+            label: data.revision.module_name,
+            to: `/modules/${data.revision.module_id}`,
+          },
+          { label: data.revision.commit_id, to: `/revisions/${data.revision.id}` },
+        ]
+      : []),
+    { label: "Handoff" },
+  ]);
+
   if (loading && !data) {
     return <LoadingState label="Loading handoff…" />;
   }
@@ -256,28 +274,6 @@ export function HandoffDetailPage() {
 
   return (
     <>
-      <nav className="page__crumbs" aria-label="Breadcrumb">
-        <Link to="/projects">Projects</Link>
-        {project && (
-          <>
-            <span aria-hidden="true">/</span>
-            <Link to={`/projects/${project.id}`}>{project.name}</Link>
-          </>
-        )}
-        {revision && (
-          <>
-            <span aria-hidden="true">/</span>
-            <Link to={`/modules/${revision.module_id}`}>
-              {revision.module_name}
-            </Link>
-            <span aria-hidden="true">/</span>
-            <Link to={`/revisions/${revision.id}`}>{revision.commit_id}</Link>
-          </>
-        )}
-        <span aria-hidden="true">/</span>
-        <span aria-current="page">Handoff</span>
-      </nav>
-
       <PageHeader
         title="Handoff"
         description={`${submitterEmail} → ${receiverEmail}`}

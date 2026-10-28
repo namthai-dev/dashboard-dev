@@ -4,10 +4,13 @@ import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { StreamLanguage } from "@codemirror/language";
 import { verilog } from "@codemirror/legacy-modes/mode/verilog";
+import { oneDark } from "@codemirror/theme-one-dark";
 
+import { useTheme } from "../stores/theme";
 import type { WorkspaceFileLanguage } from "../types";
 
 const editableCompartment = new Compartment();
+const themeCompartment = new Compartment();
 
 const VERILOG_LANGUAGES: ReadonlySet<WorkspaceFileLanguage> = new Set([
   "VERILOG",
@@ -16,11 +19,11 @@ const VERILOG_LANGUAGES: ReadonlySet<WorkspaceFileLanguage> = new Set([
 
 const editorTheme = EditorView.theme({
   "&": {
+    height: "100%",
     color: "var(--ink)",
     backgroundColor: "var(--surface)",
   },
   ".cm-content": {
-    minHeight: "20rem",
     fontFamily: 'ui-monospace, "SFMono-Regular", "Menlo", monospace',
     fontSize: "0.82rem",
     lineHeight: "1.6",
@@ -68,6 +71,9 @@ export function CodeEditor({
   const initialValueRef = useRef(value);
   const initialReadOnlyRef = useRef(readOnly);
   const initialLanguageRef = useRef(language);
+  const { resolvedTheme } = useTheme();
+  const dark = resolvedTheme === "dark";
+  const initialDarkRef = useRef(dark);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -84,7 +90,7 @@ export function CodeEditor({
             EditorView.editable.of(!initialReadOnlyRef.current),
           ),
           languageExtension(initialLanguageRef.current),
-          editorTheme,
+          themeCompartment.of(initialDarkRef.current ? oneDark : editorTheme),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({
             "aria-label": "File content",
@@ -135,6 +141,17 @@ export function CodeEditor({
       ),
     });
   }, [readOnly]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) {
+      return;
+    }
+
+    view.dispatch({
+      effects: themeCompartment.reconfigure(dark ? oneDark : editorTheme),
+    });
+  }, [dark]);
 
   return <div className="code-editor" ref={containerRef} />;
 }

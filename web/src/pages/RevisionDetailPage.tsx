@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ArtifactUpload } from "../components/ArtifactUpload";
 import { Banner } from "../components/Banner";
+import { NewHandoffDialog } from "../components/create/NewHandoffDialog";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
@@ -11,7 +12,7 @@ import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { formatBytes, formatDate } from "../lib/format";
-import { createHandoff, listHandoffs } from "../services/handoffs";
+import { listHandoffs } from "../services/handoffs";
 import { ApiError } from "../services/http";
 import { getProject } from "../services/projects";
 import {
@@ -20,9 +21,10 @@ import {
   listArtifacts,
   sealRevision,
 } from "../services/rtl";
-import { getUsers, lookupUserByEmail } from "../services/users";
+import { getUsers } from "../services/users";
 import { useAuth } from "../stores/auth";
 import type { Artifact, User } from "../types";
+import { useBreadcrumbs } from "../stores/breadcrumbs";
 
 function artifactLabel(count: number): string {
   return count === 1 ? "1 artifact" : `${count} artifacts`;
@@ -69,96 +71,7 @@ export function RevisionDetailPage() {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [receiverEmail, setReceiverEmail] = useState("");
-  const [receiver, setReceiver] = useState<User | null>(null);
-  const [lookupState, setLookupState] = useState<
-    "idle" | "loading" | "found" | "missing" | "error"
-  >("idle");
-  const [lookupMessage, setLookupMessage] = useState<string | null>(null);
-  const [note, setNote] = useState("");
-  const [createError, setCreateError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-
-  useEffect(() => {
-    const trimmed = receiverEmail.trim();
-
-    if (!trimmed) {
-      setReceiver(null);
-      setLookupState("idle");
-      setLookupMessage(null);
-      return;
-    }
-
-    let active = true;
-    setReceiver(null);
-    setLookupState("loading");
-    setLookupMessage(null);
-
-    const timer = window.setTimeout(async () => {
-      try {
-        const found = await lookupUserByEmail(trimmed);
-        if (!active) {
-          return;
-        }
-
-        if (found.id === user?.id) {
-          setLookupState("error");
-          setLookupMessage("You cannot send a handoff to yourself.");
-          return;
-        }
-
-        setReceiver(found);
-        setLookupState("found");
-      } catch (cause) {
-        if (!active) {
-          return;
-        }
-
-        setReceiver(null);
-        if (cause instanceof ApiError && cause.status === 404) {
-          setLookupState("missing");
-          setLookupMessage("No user found with that email.");
-        } else {
-          setLookupState("error");
-          setLookupMessage(
-            cause instanceof Error ? cause.message : "Lookup failed.",
-          );
-        }
-      }
-    }, 500);
-
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [receiverEmail, user?.id]);
-
-  async function handleCreateHandoff(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    if (!data || !receiver) {
-      setCreateError("Choose a valid receiver first.");
-      return;
-    }
-
-    setCreateError(null);
-    setCreating(true);
-
-    try {
-      const created = await createHandoff({
-        revision_id: data.revision.id,
-        receiver_user_id: receiver.id,
-        note: note.trim() || null,
-      });
-      navigate(`/handoffs/${created.id}`);
-    } catch (cause) {
-      setCreateError(
-        cause instanceof Error ? cause.message : "Something went wrong",
-      );
-    } finally {
-      setCreating(false);
-    }
-  }
+  const [creatingHandoff, setCreatingHandoff] = useState(false);
 
   async function handleSeal() {
     if (!data) {
@@ -227,6 +140,13 @@ export function RevisionDetailPage() {
   }
 
   const { revision, project, artifacts, handoffs, users } = data;
+
+  useBreadcrumbs([
+    { label: "Projects", to: "/projects" },
+    { label: project.name, to: `/projects/${project.id}` },
+    { label: revision.module_name, to: `/modules/${revision.module_id}` },
+    { label: revision.commit_id },
+  ]);
   const canSeal =
     revision.status === "OPEN" &&
     (user?.id === revision.created_by_user_id ||
@@ -234,24 +154,21 @@ export function RevisionDetailPage() {
 
   return (
     <>
-      <nav className="page__crumbs" aria-label="Breadcrumb">
-        <Link to="/projects">Projects</Link>
-        <span aria-hidden="true">/</span>
-        <Link to={`/projects/${project.id}`}>{project.name}</Link>
-        <span aria-hidden="true">/</span>
-        <Link to={`/modules/${revision.module_id}`}>
-          {revision.module_name}
-        </Link>
-        <span aria-hidden="true">/</span>
-        <span aria-current="page">{revision.commit_id}</span>
-      </nav>
-
       <PageHeader
         title={revision.commit_id}
         description={`${revision.module_name} · branch ${revision.branch}`}
         actions={
           <>
             <StatusBadge status={revision.status} />
+            {revision.status === "SEALED" && (
+              <button
+                className="button button--ghost button--small"
+                type="button"
+                onClick={() => setCreatingHandoff(true)}
+              >
+                Create handoff
+              </button>
+            )}
             {canSeal && (
               <button
                 className="button button--primary button--small"
@@ -368,64 +285,6 @@ export function RevisionDetailPage() {
           Handoffs ({handoffs.length})
         </h2>
 
-        {revision.status === "SEALED" && (
-          <div className="panel" aria-labelledby="new-handoff-title">
-            <h3 className="panel__title" id="new-handoff-title">
-              Create handoff
-            </h3>
-            <form className="handoff-form" onSubmit={handleCreateHandoff}>
-              <label className="field receiver-field">
-                <span>Receiver email</span>
-                <input
-                  type="email"
-                  value={receiverEmail}
-                  onChange={(event) => setReceiverEmail(event.target.value)}
-                  placeholder="teammate@example.com"
-                  autoComplete="off"
-                  required
-                />
-                {lookupState === "loading" && (
-                  <span className="receiver-field__hint">Checking…</span>
-                )}
-                {lookupState === "found" && receiver && (
-                  <span className="receiver-field__hint receiver-field__hint--ok">
-                    Sending to {receiver.email}
-                  </span>
-                )}
-                {(lookupState === "missing" || lookupState === "error") &&
-                  lookupMessage && (
-                    <span
-                      className="receiver-field__hint receiver-field__hint--error"
-                      role="alert"
-                    >
-                      {lookupMessage}
-                    </span>
-                  )}
-              </label>
-              <label className="field handoff-form__wide">
-                <span>Note (optional)</span>
-                <textarea
-                  value={note}
-                  onChange={(event) => setNote(event.target.value)}
-                  placeholder="Anything the receiver should know"
-                  maxLength={2000}
-                  rows={3}
-                />
-              </label>
-              <div className="handoff-form__wide">
-                <button
-                  className="button button--primary button--small"
-                  type="submit"
-                  disabled={!receiver || creating}
-                >
-                  {creating ? "Creating…" : "Create draft"}
-                </button>
-              </div>
-            </form>
-            {createError && <Banner tone="error">{createError}</Banner>}
-          </div>
-        )}
-
         {handoffs.length === 0 ? (
           <p className="panel__note">No handoffs for this revision yet.</p>
         ) : (
@@ -470,6 +329,13 @@ export function RevisionDetailPage() {
         pending={sealing}
         onConfirm={handleSeal}
         onCancel={() => setSealOpen(false)}
+      />
+
+      <NewHandoffDialog
+        revisionId={revision.id}
+        open={creatingHandoff}
+        onOpenChange={setCreatingHandoff}
+        onCreated={(handoffId) => navigate(`/handoffs/${handoffId}`)}
       />
     </>
   );

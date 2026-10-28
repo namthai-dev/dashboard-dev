@@ -8,6 +8,7 @@ import { LoadingState } from "../components/LoadingState";
 import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { useApiQuery } from "../hooks/useApiQuery";
+import { useBreadcrumbs } from "../stores/breadcrumbs";
 import { formatBytes, formatDateTime } from "../lib/format";
 import { ApiError } from "../services/http";
 import { createJob, listJobs } from "../services/jobs";
@@ -83,6 +84,13 @@ export function RevisionPage() {
   }
 
   const { revision, jobs, workspace, project } = data;
+
+  useBreadcrumbs([
+    { label: "Projects", to: "/projects" },
+    { label: project.name, to: `/projects/${project.id}` },
+    { label: workspace.name, to: `/workspaces/${workspace.id}` },
+    { label: `Revision #${revision.sequence}` },
+  ]);
   const creating = creatingJob !== null;
   const synthDisabled = revision.top_module === null;
 
@@ -133,16 +141,6 @@ export function RevisionPage() {
 
   return (
     <>
-      <nav className="page__crumbs" aria-label="Breadcrumb">
-        <Link to="/projects">Projects</Link>
-        <span aria-hidden="true">/</span>
-        <Link to={`/projects/${project.id}`}>{project.name}</Link>
-        <span aria-hidden="true">/</span>
-        <Link to={`/workspaces/${workspace.id}`}>{workspace.name}</Link>
-        <span aria-hidden="true">/</span>
-        <span aria-current="page">Revision #{revision.sequence}</span>
-      </nav>
-
       <PageHeader
         title={`Revision #${revision.sequence}`}
         description={revision.message ?? "No message"}

@@ -11,6 +11,7 @@ module.exports = (env, argv) => ({
   },
   resolve: {
     extensions: [".tsx", ".ts", ".js"],
+    alias: { "@": path.resolve(__dirname, "src") },
   },
   module: {
     rules: [
@@ -25,7 +26,11 @@ module.exports = (env, argv) => ({
       },
       {
         test: /\.css$/,
-        use: ["style-loader", "css-loader"],
+        use: [
+          "style-loader",
+          { loader: "css-loader", options: { importLoaders: 1 } },
+          "postcss-loader",
+        ],
       },
     ],
   },
