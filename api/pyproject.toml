@@ -5,6 +5,7 @@ description = "ASIC Design Flow Dashboard API"
 requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.20.1",
+    "arq>=0.28.0",
     "asyncpg>=0.32.0",
     "fastapi>=0.162.0",
     "minio>=7.2.20",
@@ -12,6 +13,7 @@ dependencies = [
     "pydantic[email]>=2.14.1",
     "pyjwt>=2.15.1",
     "python-multipart>=0.0.32",
+    "pyyaml>=6.0.3",
     "sqlalchemy[asyncio]>=2.1.6",
     "uvicorn[standard]>=0.54.0",
 ]
@@ -20,13 +22,15 @@ dependencies = [
 dev = [
     "httpx2>=2.16.0",
     "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.1",
     "ruff>=0.17.2",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-markers = ["integration: requires PostgreSQL and MinIO (set RUN_INTEGRATION=1)"]
+asyncio_mode = "auto"
+markers = ["integration: requires PostgreSQL/MinIO (set RUN_INTEGRATION=1); EDA tool tests also require RUN_EDA=1"]
 
 [tool.ruff]
 line-length = 100

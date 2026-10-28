@@ -11,6 +11,7 @@ import { useApiQuery } from "../hooks/useApiQuery";
 import { ApiError } from "../services/http";
 import { getProject } from "../services/projects";
 import { createModule, listModules } from "../services/rtl";
+import { createWorkspace, listWorkspaces } from "../services/workspaces";
 
 const NAME_MAX_LENGTH = 200;
 const DESCRIPTION_MAX_LENGTH = 2000;
@@ -22,13 +23,24 @@ function revisionLabel(count: number): string {
 export function ProjectDetailPage() {
   const { projectId = "" } = useParams<{ projectId: string }>();
   const { data, error, loading, reload } = useApiQuery(
-    () => Promise.all([getProject(projectId), listModules(projectId)]),
+    () =>
+      Promise.all([
+        getProject(projectId),
+        listModules(projectId),
+        listWorkspaces(projectId),
+      ]),
     [projectId],
   );
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [workspaceName, setWorkspaceName] = useState("");
+  const [workspaceDescription, setWorkspaceDescription] = useState("");
+  const [workspaceFormError, setWorkspaceFormError] = useState<string | null>(
+    null,
+  );
+  const [workspaceSubmitting, setWorkspaceSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -54,6 +66,35 @@ export function ProjectDetailPage() {
       setFormError(cause instanceof Error ? cause.message : "Something went wrong");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleCreateWorkspace(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedName = workspaceName.trim();
+
+    if (!trimmedName) {
+      setWorkspaceFormError("Workspace name is required.");
+      return;
+    }
+
+    setWorkspaceFormError(null);
+    setWorkspaceSubmitting(true);
+
+    try {
+      await createWorkspace(projectId, {
+        name: trimmedName,
+        description: workspaceDescription.trim() || null,
+      });
+      setWorkspaceName("");
+      setWorkspaceDescription("");
+      reload();
+    } catch (cause) {
+      setWorkspaceFormError(
+        cause instanceof Error ? cause.message : "Something went wrong",
+      );
+    } finally {
+      setWorkspaceSubmitting(false);
     }
   }
 
@@ -83,7 +124,7 @@ export function ProjectDetailPage() {
     return null;
   }
 
-  const [project, modules] = data;
+  const [project, modules, workspaces] = data;
 
   return (
     <>
@@ -160,6 +201,72 @@ export function ProjectDetailPage() {
                     {revisionLabel(module.revision_count)}
                   </span>
                 </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="panel" aria-labelledby="new-workspace-title">
+        <h2 className="panel__title" id="new-workspace-title">
+          New HDL workspace
+        </h2>
+        <form className="inline-form" onSubmit={handleCreateWorkspace}>
+          <label className="field">
+            <span>Name</span>
+            <input
+              value={workspaceName}
+              onChange={(event) => setWorkspaceName(event.target.value)}
+              placeholder="e.g. uart-block"
+              maxLength={NAME_MAX_LENGTH}
+              required
+            />
+          </label>
+          <label className="field">
+            <span>Description</span>
+            <input
+              value={workspaceDescription}
+              onChange={(event) => setWorkspaceDescription(event.target.value)}
+              placeholder="Optional"
+              maxLength={DESCRIPTION_MAX_LENGTH}
+            />
+          </label>
+          <button
+            className="button button--primary"
+            type="submit"
+            disabled={workspaceSubmitting}
+          >
+            {workspaceSubmitting ? "Creating…" : "Create workspace"}
+          </button>
+        </form>
+        {workspaceFormError && <Banner tone="error">{workspaceFormError}</Banner>}
+      </section>
+
+      <section aria-labelledby="workspaces-title">
+        <h2 className="section-title" id="workspaces-title">
+          HDL Workspaces
+        </h2>
+        {workspaces.length === 0 ? (
+          <EmptyState
+            title="No HDL workspaces yet"
+            description="Create a workspace to write HDL sources and run EDA jobs for this project."
+          />
+        ) : (
+          <ul className="project-grid">
+            {workspaces.map((workspace) => (
+              <li key={workspace.id}>
+                <Link
+                  className="project-card"
+                  to={`/workspaces/${workspace.id}`}
+                >
+                  <h3 className="project-card__name">{workspace.name}</h3>
+                  <p className="project-card__description">
+                    {workspace.description ?? "No description"}
+                  </p>
+                  <p className="project-card__meta">
+                    Top module: {workspace.top_module ?? "Not set"}
+                  </p>
+                </Link>
               </li>
             ))}
           </ul>

@@ -7,11 +7,14 @@ import { AuthPage } from "./pages/AuthPage";
 import { HandoffDetailPage } from "./pages/HandoffDetailPage";
 import { HandoffsPage } from "./pages/HandoffsPage";
 import { HomePage } from "./pages/HomePage";
+import { JobPage } from "./pages/JobPage";
 import { ModuleDetailPage } from "./pages/ModuleDetailPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { RevisionDetailPage } from "./pages/RevisionDetailPage";
+import { RevisionPage } from "./pages/RevisionPage";
+import { WorkspacePage } from "./pages/WorkspacePage";
 import { AuthProvider } from "./stores/auth";
 
 export function App() {
@@ -28,7 +31,13 @@ export function App() {
             <Route element={<AppShell />}>
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+              <Route path="/workspaces/:workspaceId" element={<WorkspacePage />} />
+              <Route
+                path="/workspaces/:workspaceId/revisions/:revisionId"
+                element={<RevisionPage />}
+              />
               <Route path="/modules/:moduleId" element={<ModuleDetailPage />} />
+              <Route path="/jobs/:jobId" element={<JobPage />} />
               <Route
                 path="/revisions/:revisionId"
                 element={<RevisionDetailPage />}

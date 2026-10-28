@@ -152,3 +152,166 @@ export interface HandoffActionInput {
 export interface HandoffRejectInput {
   comment: string;
 }
+
+export interface Workspace {
+  id: string;
+  project_id: string;
+  name: string;
+  description: string | null;
+  top_module: string | null;
+  simulation_top_module: string | null;
+  created_by_user_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkspaceDetail extends Workspace {
+  file_count: number;
+  revision_count: number;
+  latest_revision: WorkspaceRevision | null;
+}
+
+export interface CreateWorkspaceInput {
+  name: string;
+  description?: string | null;
+}
+
+export interface UpdateWorkspaceInput {
+  name?: string | null;
+  description?: string | null;
+  top_module?: string | null;
+  simulation_top_module?: string | null;
+}
+
+export type WorkspaceFileKind = "FILE" | "DIR";
+
+export type WorkspaceFileLanguage =
+  | "VERILOG"
+  | "SYSTEMVERILOG"
+  | "SDC"
+  | "TCL"
+  | "YOSYS"
+  | "MARKDOWN"
+  | "PLAIN";
+
+export interface WorkspaceFile {
+  id: string;
+  workspace_id: string;
+  path: string;
+  kind: WorkspaceFileKind;
+  language: WorkspaceFileLanguage | null;
+  size_bytes: number;
+  version: number;
+  created_at: string;
+  updated_at: string;
+  updated_by_user_id: string;
+}
+
+export interface WorkspaceFileDetail extends WorkspaceFile {
+  content: string;
+  content_sha256: string | null;
+}
+
+export interface CreateWorkspaceFileInput {
+  path: string;
+  kind: WorkspaceFileKind;
+  content?: string | null;
+}
+
+export interface UpdateWorkspaceFileInput {
+  path?: string | null;
+  content?: string | null;
+  expected_version: number;
+}
+
+export interface WorkspaceRevisionFile {
+  path: string;
+  kind: WorkspaceFileKind;
+  language: WorkspaceFileLanguage | null;
+  size_bytes: number;
+  sha256: string | null;
+}
+
+export interface WorkspaceRevision {
+  id: string;
+  workspace_id: string;
+  sequence: number;
+  message: string | null;
+  top_module: string | null;
+  simulation_top_module: string | null;
+  file_count: number;
+  created_by_user_id: string;
+  created_at: string;
+}
+
+export interface WorkspaceRevisionDetail extends WorkspaceRevision {
+  files: WorkspaceRevisionFile[];
+}
+
+export interface CreateWorkspaceRevisionInput {
+  message?: string | null;
+}
+
+export type JobType = "COMPILE" | "SIMULATE" | "SYNTHESIZE";
+
+export type JobStatus =
+  | "QUEUED"
+  | "RUNNING"
+  | "SUCCEEDED"
+  | "FAILED"
+  | "CANCELLED";
+
+export type ArtifactKind = "LOG" | "VCD" | "NETLIST" | "SCHEMATIC";
+
+export interface Job {
+  id: string;
+  workspace_id: string;
+  revision_id: string;
+  revision_sequence: number;
+  job_type: JobType;
+  status: JobStatus;
+  tool_name: string;
+  tool_version: string | null;
+  command: string | null;
+  top_module: string | null;
+  exit_code: number | null;
+  error_message: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface JobDetail extends Job {
+  artifacts: JobArtifact[];
+}
+
+export interface JobArtifact {
+  id: string;
+  job_id: string;
+  kind: ArtifactKind;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+  sha256: string;
+  created_at: string;
+}
+
+export interface CreateJobInput {
+  job_type: JobType;
+  revision_id: string;
+}
+
+export interface WaveformSignal {
+  id: string;
+  name: string;
+  scope: string;
+  width: number;
+  changes: [number, string][];
+}
+
+export interface Waveform {
+  timescale: string;
+  end_time: number;
+  truncated: boolean;
+  signals: WaveformSignal[];
+}

@@ -1,6 +1,11 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from services.auth_service.interfaces.http.router import router as auth_router
+from services.hdl_service.infras.queue import close_job_queue
+from services.hdl_service.interfaces.http.router import router as hdl_router
 from services.project_service.interfaces.http.router import router as project_router
 from services.rtl_service.interfaces.http.router import router as rtl_router
 from services.workflow_service.interfaces.http.router import (
@@ -8,13 +13,25 @@ from services.workflow_service.interfaces.http.router import (
 )
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Release process-wide resources when the API shuts down."""
+    yield
+    await close_job_queue()
+
+
 def create_app() -> FastAPI:
     """Build the API application hosting every service's HTTP routes."""
-    app = FastAPI(title="ASIC Design Flow Dashboard API", version="0.1.0")
+    app = FastAPI(
+        title="ASIC Design Flow Dashboard API",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
     app.include_router(project_router)
     app.include_router(auth_router)
     app.include_router(rtl_router)
     app.include_router(workflow_router)
+    app.include_router(hdl_router)
 
     @app.get("/health")
     def health() -> dict[str, str]:
