@@ -977,94 +977,310 @@ html {
 
 /* Dashboard shell */
 
-.theme-toggle {
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.app-shell__main {
+  flex: 1;
+  min-width: 0;
+  padding: 2rem 2.5rem 4rem;
+}
+
+/* Workspaces manage their own height and scrolling. */
+.app-shell__main--full {
+  display: flex;
+  min-height: 0;
+  padding: 0;
+}
+
+/* Top bar */
+
+.top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  height: var(--topbar-h);
+  padding: 0 1.5rem;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in oklab, var(--background) 82%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.top-bar__left,
+.top-bar__right {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.top-bar__divider {
+  width: 1px;
+  height: 1.5rem;
+  background: var(--line);
+}
+
+.top-bar__trail {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.top-bar__trail-link {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: color 0.15s ease;
+}
+
+.top-bar__trail-link:hover {
+  color: var(--ink);
+}
+
+.top-bar__trail-sep {
+  flex-shrink: 0;
+  color: var(--border-strong);
+}
+
+.top-bar__trail-current {
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Theme toggle */
+
+.theme-toggle,
+.bell {
+  position: relative;
   display: inline-grid;
   flex-shrink: 0;
   place-items: center;
   width: 2.25rem;
   height: 2.25rem;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: 10px;
-  background: var(--surface);
+  background: transparent;
   color: var(--muted);
   cursor: pointer;
   transition:
     color 0.15s ease,
-    border-color 0.15s ease,
     background 0.15s ease;
 }
 
-.theme-toggle:hover {
-  border-color: var(--border-strong);
-  color: var(--ink);
-}
-
-.app-shell {
-  display: grid;
-  grid-template-columns: 264px minmax(0, 1fr);
-  min-height: 100vh;
-}
-
-.app-shell__sidebar {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
-  height: 100vh;
-  padding: 1.5rem;
-  border-right: 1px solid var(--line);
-  background: var(--surface);
-}
-
-.app-shell__nav {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.app-shell__link {
-  padding: 0.65rem 0.85rem;
-  border-radius: 10px;
-  font-size: 0.925rem;
-  font-weight: 600;
-  color: var(--muted);
-  transition:
-    color 0.15s ease,
-    background 0.15s ease;
-}
-
-.app-shell__link:hover {
+.theme-toggle:hover,
+.bell:hover {
   color: var(--ink);
   background: var(--canvas);
 }
 
-.app-shell__link--active {
-  color: var(--accent);
-  background: color-mix(in oklab, var(--primary) 12%, transparent);
+/* Handoff bell */
+
+.bell__count {
+  position: absolute;
+  top: 0.1rem;
+  right: 0.1rem;
+  min-width: 1.05rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--accent);
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.05rem;
+  text-align: center;
+  color: #fff;
 }
 
-.app-shell__account {
+.bell__panel {
+  width: 22rem;
+  padding: 0;
+}
+
+.bell__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.bell__title {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.bell__link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.bell__link:hover {
+  text-decoration: underline;
+}
+
+.bell__scroll {
+  max-height: 20rem;
+}
+
+.bell__list {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  margin-top: auto;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--line);
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0.35rem;
+  list-style: none;
 }
 
-.app-shell__email {
+.bell__skeleton {
+  height: 3.25rem;
+  margin: 0.35rem;
+  border-radius: 10px;
+}
+
+.bell__row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  width: 100%;
+  padding: 0.6rem 0.65rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bell__row:hover {
+  background: var(--canvas);
+}
+
+.bell__row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.bell__row-time {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.bell__row-main {
   overflow: hidden;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bell__row-sender {
+  overflow: hidden;
+  font-size: 0.76rem;
   color: var(--muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.app-shell__main {
-  min-width: 0;
-  padding: 2.75rem 3rem 4rem;
+.bell__state {
+  margin: 0;
+  padding: 1.25rem 1rem;
+  font-size: 0.85rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+.bell__state p {
+  margin: 0 0 0.5rem;
+}
+
+/* User menu */
+
+.user-menu__trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 15rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.user-menu__trigger:hover {
+  background: var(--canvas);
+}
+
+.user-menu__avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--primary) 16%, transparent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.user-menu__email {
+  overflow: hidden;
+  font-size: 0.82rem;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-menu__label {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+/* Responsive shell */
+
+@media (max-width: 1024px) {
+  .user-menu__email {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .top-bar {
+    padding: 0 1rem;
+  }
+
+  .top-bar__trail-link,
+  .top-bar__trail-sep {
+    display: none;
+  }
+
+  .app-shell__main {
+    padding: 1.5rem 1rem 3rem;
+  }
 }
 
 /* Pages */
@@ -2045,41 +2261,6 @@ html {
   }
 }
 
-
-@media (max-width: 900px) {
-  .app-shell {
-    grid-template-columns: 1fr;
-  }
-
-  .app-shell__sidebar {
-    position: static;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 1rem;
-    height: auto;
-    padding: 1rem 1.5rem;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .app-shell__nav {
-    flex-direction: row;
-  }
-
-  .app-shell__account {
-    flex-direction: row;
-    align-items: center;
-    margin-top: 0;
-    margin-left: auto;
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  .app-shell__main {
-    padding: 2rem 1.5rem 3rem;
-  }
-}
 
 /* Responsive */
 

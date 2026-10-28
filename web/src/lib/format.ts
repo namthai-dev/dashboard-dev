@@ -13,8 +13,30 @@ export function formatDateTime(value: string): string {
   });
 }
 
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) {
+const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 60 * 60 * 24 * 365],
+  ["month", 60 * 60 * 24 * 30],
+  ["day", 60 * 60 * 24],
+  ["hour", 60 * 60],
+  ["minute", 60],
+];
+
+export function formatRelativeTime(value: string): string {
+  const seconds = Math.round((new Date(value).getTime() - Date.now()) / 1000);
+  const formatter = new Intl.RelativeTimeFormat(undefined, {
+    numeric: "auto",
+  });
+
+  for (const [unit, size] of RELATIVE_UNITS) {
+    if (Math.abs(seconds) >= size) {
+      return formatter.format(Math.round(seconds / size), unit);
+    }
+  }
+
+  return "just now";
+}
+
+export function formatBytes(bytes: number): string {  if (bytes < 1024) {
     return `${bytes} B`;
   }
 

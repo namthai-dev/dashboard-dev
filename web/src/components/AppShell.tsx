@@ -1,45 +1,22 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 
-import { useAuth } from "../stores/auth";
-import { Logo } from "./Logo";
-import { ThemeToggle } from "./shell/ThemeToggle";
+import { TopBar } from "./shell/TopBar";
 
-function linkClass({ isActive }: { isActive: boolean }): string {
-  return isActive
-    ? "app-shell__link app-shell__link--active"
-    : "app-shell__link";
-}
+/** The workspace editor manages its own scrolling, so it opts out of page padding. */
+const FULL_BLEED_ROUTE = /^\/workspaces\/[^/]+$/;
 
 export function AppShell() {
-  const { user, signOut } = useAuth();
+  const { pathname } = useLocation();
+  const fullBleed = FULL_BLEED_ROUTE.test(pathname);
 
   return (
     <div className="app-shell">
-      <aside className="app-shell__sidebar">
-        <Logo />
-        <nav className="app-shell__nav" aria-label="Dashboard">
-          <NavLink to="/projects" className={linkClass}>
-            Projects
-          </NavLink>
-          <NavLink to="/handoffs" className={linkClass}>
-            Handoffs
-          </NavLink>
-        </nav>
-        <div className="app-shell__account">
-          <span className="app-shell__email" title={user?.email}>
-            {user?.email}
-          </span>
-          <ThemeToggle />
-          <button
-            className="button button--ghost button--small"
-            type="button"
-            onClick={signOut}
-          >
-            Sign out
-          </button>
-        </div>
-      </aside>
-      <main className="app-shell__main">
+      <TopBar />
+      <main
+        className={
+          fullBleed ? "app-shell__main app-shell__main--full" : "app-shell__main"
+        }
+      >
         <Outlet />
       </main>
     </div>
