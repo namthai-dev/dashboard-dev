@@ -210,6 +210,23 @@ export function HandoffDetailPage() {
     }
   }
 
+  useBreadcrumbs([
+    { label: "Handoffs", to: "/handoffs" },
+    ...(data?.project
+      ? [{ label: data.project.name, to: `/projects/${data.project.id}` }]
+      : []),
+    ...(data?.revision
+      ? [
+          {
+            label: data.revision.module_name,
+            to: `/modules/${data.revision.module_id}`,
+          },
+          { label: data.revision.commit_id, to: `/revisions/${data.revision.id}` },
+        ]
+      : []),
+    { label: "Handoff" },
+  ]);
+
   if (loading && !data) {
     return <LoadingState label="Loading handoff…" />;
   }
@@ -254,23 +271,6 @@ export function HandoffDetailPage() {
   const rejection = [...handoff.events]
     .sort((left, right) => right.sequence - left.sequence)
     .find((event) => event.event_type === "REJECTED");
-
-  useBreadcrumbs([
-    { label: "Handoffs", to: "/handoffs" },
-    ...(project
-      ? [{ label: project.name, to: `/projects/${project.id}` }]
-      : []),
-    ...(revision
-      ? [
-          {
-            label: revision.module_name,
-            to: `/modules/${revision.module_id}`,
-          },
-          { label: revision.commit_id, to: `/revisions/${revision.id}` },
-        ]
-      : []),
-    { label: "Handoff" },
-  ]);
 
   return (
     <>

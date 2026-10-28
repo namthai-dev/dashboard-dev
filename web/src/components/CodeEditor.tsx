@@ -19,11 +19,11 @@ const VERILOG_LANGUAGES: ReadonlySet<WorkspaceFileLanguage> = new Set([
 
 const editorTheme = EditorView.theme({
   "&": {
+    height: "100%",
     color: "var(--ink)",
     backgroundColor: "var(--surface)",
   },
   ".cm-content": {
-    minHeight: "20rem",
     fontFamily: 'ui-monospace, "SFMono-Regular", "Menlo", monospace',
     fontSize: "0.82rem",
     lineHeight: "1.6",
