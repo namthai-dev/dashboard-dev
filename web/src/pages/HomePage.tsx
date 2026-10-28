@@ -7,7 +7,7 @@ import { NavBar } from "../components/NavBar";
 
 export function HomePage() {
   return (
-    <>
+    <div className="theme-light">
       <NavBar />
       <main id="top">
         <Hero />
@@ -16,6 +16,6 @@ export function HomePage() {
         <CallToAction />
       </main>
       <Footer />
-    </>
+    </div>
   );
 }

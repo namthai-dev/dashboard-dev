@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 
 import { useAuth } from "../stores/auth";
 import { Logo } from "./Logo";
+import { ThemeToggle } from "./shell/ThemeToggle";
 
 function linkClass({ isActive }: { isActive: boolean }): string {
   return isActive
@@ -28,6 +29,7 @@ export function AppShell() {
           <span className="app-shell__email" title={user?.email}>
             {user?.email}
           </span>
+          <ThemeToggle />
           <button
             className="button button--ghost button--small"
             type="button"

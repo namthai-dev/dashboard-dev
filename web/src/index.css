@@ -1,21 +1,165 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted-surface);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent-surface);
+  --color-accent-foreground: var(--accent-surface-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
 
 :root {
-  --ink: #0b1220;
-  --muted: #5a6477;
-  --line: #e4e8f0;
-  --surface: #ffffff;
-  --canvas: #f7f8fc;
-  --accent: #4f46e5;
-  --accent-2: #06b6d4;
+  /* Layout and motion */
   --container: 1120px;
   --radius: 16px;
+  --topbar-h: 3.5rem;
+
+  /* Surfaces */
+  --background: #f7f8fc;
+  --foreground: #0b1220;
+  --card: #ffffff;
+  --card-foreground: #0b1220;
+  --popover: #ffffff;
+  --popover-foreground: #0b1220;
+  --muted-surface: #f1f3f9;
+  --muted-foreground: #5a6477;
+  --accent-surface: #eef2ff;
+  --accent-surface-foreground: #3730a3;
+
+  /* Identity */
+  --primary: #4f46e5;
+  --primary-foreground: #ffffff;
+  --secondary: #eef0f6;
+  --secondary-foreground: #1e293b;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+
+  /* Lines */
+  --border: #e4e8f0;
+  --border-strong: #c7d0de;
+  --input: #e4e8f0;
+  --ring: #4f46e5;
+  --placeholder: #9aa4b5;
+  --backdrop: rgb(11 18 32 / 45%);
+
+  /* Status tones */
+  --success: #15803d;
+  --success-surface: #f0fdf4;
+  --success-border: #bbf7d0;
+  --warning: #b45309;
+  --warning-surface: #fffbeb;
+  --warning-border: #fde68a;
+  --danger: #b42318;
+  --danger-surface: #fef2f2;
+  --danger-border: #fecaca;
+  --info: #4338ca;
+  --info-surface: #eef2ff;
+  --info-border: #c7d2fe;
+  --neutral-dot: #94a3b8;
+
+  /* Waveform traces */
+  --chart-1: #4f46e5;
+  --chart-2: #06b6d4;
+  --chart-3: #0e7490;
+  --chart-4: #b45309;
+  --chart-5: #7c3aed;
+
+  /* Elevation */
   --shadow-sm: 0 1px 2px rgb(11 18 32 / 6%);
   --shadow-md: 0 16px 36px -18px rgb(11 18 32 / 22%);
-  color: var(--ink);
+
+  /* Legacy aliases: removed once every consumer migrates (Task 3) */
+  --ink: var(--foreground);
+  --muted: var(--muted-foreground);
+  --line: var(--border);
+  --surface: var(--card);
+  --canvas: var(--background);
+  --accent: var(--primary);
+  --accent-2: var(--chart-2);
+
+  color: var(--foreground);
+  color-scheme: light;
   font-family: system-ui, -apple-system, "Segoe UI", "Helvetica Neue", sans-serif;
-  background: var(--canvas);
+  background: var(--background);
   -webkit-font-smoothing: antialiased;
+}
+
+.dark {
+  --background: #0a0a0b;
+  --foreground: #f4f4f5;
+  --card: #17171a;
+  --card-foreground: #f4f4f5;
+  --popover: #1d1d21;
+  --popover-foreground: #f4f4f5;
+  --muted-surface: #232328;
+  --muted-foreground: #a1a1aa;
+  --accent-surface: #2a2a35;
+  --accent-surface-foreground: #c7d2fe;
+
+  --primary: #818cf8;
+  --primary-foreground: #10102a;
+  --secondary: #27272c;
+  --secondary-foreground: #f4f4f5;
+  --destructive: #f87171;
+  --destructive-foreground: #1a0b0b;
+
+  --border: rgb(255 255 255 / 10%);
+  --border-strong: rgb(255 255 255 / 20%);
+  --input: rgb(255 255 255 / 14%);
+  --ring: #818cf8;
+  --placeholder: #6b7280;
+  --backdrop: rgb(0 0 0 / 65%);
+
+  --success: #4ade80;
+  --success-surface: rgb(34 197 94 / 12%);
+  --success-border: rgb(74 222 128 / 28%);
+  --warning: #fbbf24;
+  --warning-surface: rgb(251 191 36 / 12%);
+  --warning-border: rgb(251 191 36 / 28%);
+  --danger: #f87171;
+  --danger-surface: rgb(248 113 113 / 12%);
+  --danger-border: rgb(248 113 113 / 28%);
+  --info: #a5b4fc;
+  --info-surface: rgb(129 140 248 / 12%);
+  --info-border: rgb(129 140 248 / 28%);
+  --neutral-dot: #52525b;
+
+  --chart-1: #818cf8;
+  --chart-2: #22d3ee;
+  --chart-3: #67e8f9;
+  --chart-4: #fbbf24;
+  --chart-5: #c4b5fd;
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-md: 0 16px 36px -18px rgb(0 0 0 / 60%);
+
+  color-scheme: dark;
 }
 
 * {
@@ -143,7 +287,7 @@ a {
 }
 
 .button--ghost:hover {
-  border-color: #c7d0de;
+  border-color: var(--border-strong);
   box-shadow: var(--shadow-sm);
 }
 
@@ -334,7 +478,7 @@ a {
 
 .flow-card:hover {
   transform: translateY(-2px);
-  border-color: #cdd5e3;
+  border-color: var(--border-strong);
   box-shadow: var(--shadow-md);
 }
 
@@ -387,7 +531,7 @@ a {
   height: 40px;
   margin-bottom: 1.25rem;
   border-radius: 11px;
-  background: rgb(79 70 229 / 10%);
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
   color: var(--accent);
 }
 
@@ -529,20 +673,20 @@ a {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #94a3b8;
+  background: var(--neutral-dot);
 }
 
 .status--online .status__dot {
-  background: #10b981;
-  box-shadow: 0 0 0 3px rgb(16 185 129 / 18%);
+  background: var(--success);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--success) 22%, transparent);
 }
 
 .status--offline .status__dot {
-  background: #ef4444;
+  background: var(--destructive);
 }
 
 .status--connecting .status__dot {
-  background: #f59e0b;
+  background: var(--warning);
 }
 
 /* Authentication */
@@ -683,13 +827,13 @@ a {
 }
 
 .field input::placeholder {
-  color: #9aa4b5;
+  color: var(--placeholder);
 }
 
 .field input:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgb(79 70 229 / 12%);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 18%, transparent);
 }
 
 .field textarea {
@@ -709,13 +853,13 @@ a {
 }
 
 .field textarea::placeholder {
-  color: #9aa4b5;
+  color: var(--placeholder);
 }
 
 .field textarea:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgb(79 70 229 / 12%);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 18%, transparent);
 }
 
 .field__control input {
@@ -757,8 +901,8 @@ a {
   margin: 0;
   padding: 0.7rem 0.9rem;
   border-radius: 10px;
-  background: #fef2f2;
-  color: #b42318;
+  background: var(--danger-surface);
+  color: var(--danger);
   font-size: 0.85rem;
 }
 
@@ -797,7 +941,77 @@ a {
   }
 }
 
+/* Brand-locked light surfaces */
+
+/*
+ * The marketing page keeps its light brand treatment. Custom properties
+ * inherit, so re-declaring the light palette here stops a global `.dark` on
+ * <html> from leaking into it.
+ */
+.theme-light {
+  --background: #f7f8fc;
+  --foreground: #0b1220;
+  --card: #ffffff;
+  --card-foreground: #0b1220;
+  --muted-surface: #f1f3f9;
+  --muted-foreground: #5a6477;
+  --accent-surface: #eef2ff;
+  --accent-surface-foreground: #3730a3;
+  --primary: #4f46e5;
+  --primary-foreground: #ffffff;
+  --secondary: #eef0f6;
+  --secondary-foreground: #1e293b;
+  --border: #e4e8f0;
+  --border-strong: #c7d0de;
+  --input: #e4e8f0;
+  --placeholder: #9aa4b5;
+  --backdrop: rgb(11 18 32 / 45%);
+  --shadow-sm: 0 1px 2px rgb(11 18 32 / 6%);
+  --shadow-md: 0 16px 36px -18px rgb(11 18 32 / 22%);
+
+  /*
+   * The legacy aliases resolve against these values where they are *declared*
+   * (on :root), not where they are used, so re-declaring only the semantic
+   * tokens above would leave marketing text pointing at the dark palette.
+   */
+  --ink: var(--foreground);
+  --muted: var(--muted-foreground);
+  --line: var(--border);
+  --surface: var(--card);
+  --canvas: var(--background);
+  --accent: var(--primary);
+  --accent-2: var(--chart-2);
+  --chart-2: #06b6d4;
+
+  color-scheme: light;
+  color: var(--foreground);
+  background: var(--background);
+}
+
 /* Dashboard shell */
+
+.theme-toggle {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.theme-toggle:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
 
 .app-shell {
   display: grid;
@@ -841,7 +1055,7 @@ a {
 
 .app-shell__link--active {
   color: var(--accent);
-  background: rgb(79 70 229 / 10%);
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
 }
 
 .app-shell__account {
@@ -1011,7 +1225,7 @@ a {
 
 .project-card:hover {
   transform: translateY(-2px);
-  border-color: #cdd5e3;
+  border-color: var(--border-strong);
   box-shadow: var(--shadow-md);
 }
 
@@ -1109,8 +1323,8 @@ a {
 .status-badge--active,
 .status-badge--accepted,
 .status-badge--succeeded {
-  color: #15803d;
-  background: #f0fdf4;
+  color: var(--success);
+  background: var(--success-surface);
 }
 
 .status-badge--archived,
@@ -1122,25 +1336,25 @@ a {
 
 .status-badge--open,
 .status-badge--running {
-  color: #0e7490;
-  background: #ecfeff;
+  color: var(--chart-3);
+  background: var(--info-surface);
 }
 
 .status-badge--sealed {
-  color: #4338ca;
-  background: #eef2ff;
+  color: var(--info);
+  background: var(--info-surface);
 }
 
 .status-badge--submitted,
 .status-badge--queued {
-  color: #b45309;
-  background: #fffbeb;
+  color: var(--warning);
+  background: var(--warning-surface);
 }
 
 .status-badge--rejected,
 .status-badge--failed {
-  color: #b42318;
-  background: #fef2f2;
+  color: var(--danger);
+  background: var(--danger-surface);
 }
 
 .module-card__name a:hover {
@@ -1255,7 +1469,7 @@ a {
 
 .revision-card:hover {
   transform: translateY(-1px);
-  border-color: #cdd5e3;
+  border-color: var(--border-strong);
   box-shadow: var(--shadow-md);
 }
 
@@ -1371,10 +1585,10 @@ a {
 .artifact-upload__success {
   margin: 0;
   padding: 0.7rem 0.9rem;
-  border: 1px solid #bbf7d0;
+  border: 1px solid var(--success-border);
   border-radius: 10px;
-  background: #f0fdf4;
-  color: #15803d;
+  background: var(--success-surface);
+  color: var(--success);
   font-size: 0.85rem;
 }
 
@@ -1416,7 +1630,7 @@ a {
 
 .tabs__link[aria-current="page"] {
   color: var(--accent);
-  background: rgb(79 70 229 / 10%);
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
 }
 
 .field--compact {
@@ -1437,7 +1651,7 @@ a {
 .field select:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgb(79 70 229 / 12%);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 18%, transparent);
 }
 
 .visually-hidden {
@@ -1555,11 +1769,11 @@ a {
 }
 
 .receiver-field__hint--ok {
-  color: #15803d;
+  color: var(--success);
 }
 
 .receiver-field__hint--error {
-  color: #b42318;
+  color: var(--danger);
 }
 
 .handoff-list {
@@ -1644,7 +1858,7 @@ a {
   height: 13px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 3px rgb(79 70 229 / 12%);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 18%, transparent);
 }
 
 .timeline__heading {
@@ -1715,7 +1929,7 @@ a {
 }
 
 .dialog::backdrop {
-  background: rgb(11 18 32 / 45%);
+  background: var(--backdrop);
 }
 
 .dialog__title {
@@ -1758,27 +1972,27 @@ a {
 }
 
 .banner--info {
-  border-color: #c7d2fe;
-  background: #eef2ff;
-  color: #4338ca;
+  border-color: var(--info-border);
+  background: var(--info-surface);
+  color: var(--info);
 }
 
 .banner--success {
-  border-color: #bbf7d0;
-  background: #f0fdf4;
-  color: #15803d;
+  border-color: var(--success-border);
+  background: var(--success-surface);
+  color: var(--success);
 }
 
 .banner--warning {
-  border-color: #fde68a;
-  background: #fffbeb;
-  color: #b45309;
+  border-color: var(--warning-border);
+  background: var(--warning-surface);
+  color: var(--warning);
 }
 
 .banner--error {
-  border-color: #fecaca;
-  background: #fef2f2;
-  color: #b42318;
+  border-color: var(--danger-border);
+  background: var(--danger-surface);
+  color: var(--danger);
 }
 
 /* Loading, empty, and error states */
@@ -1806,7 +2020,7 @@ a {
 
 .skeleton {
   border-radius: 8px;
-  background: linear-gradient(90deg, #eef1f7 25%, #f7f8fc 50%, #eef1f7 75%);
+  background: linear-gradient(90deg, var(--muted-surface) 25%, var(--background) 50%, var(--muted-surface) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
 }
@@ -1847,8 +2061,8 @@ a {
 
 .state--error {
   border-style: solid;
-  border-color: #fecaca;
-  background: #fffbfb;
+  border-color: var(--danger-border);
+  background: var(--danger-surface);
 }
 
 @keyframes spin {
@@ -2050,7 +2264,7 @@ a {
 
 .file-tree__select[aria-current="true"] {
   color: var(--accent);
-  background: rgb(79 70 229 / 10%);
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
   font-weight: 600;
 }
 
@@ -2153,7 +2367,7 @@ a {
 }
 
 .workspace-editor__status--dirty {
-  color: #b45309;
+  color: var(--warning);
 }
 
 .workspace-editor__conflict .banner {
@@ -2226,7 +2440,7 @@ a {
 
 .workspace-row:hover {
   transform: translateY(-1px);
-  border-color: #cdd5e3;
+  border-color: var(--border-strong);
   box-shadow: var(--shadow-md);
 }
 
@@ -2494,7 +2708,7 @@ a {
 }
 
 .waveform__cursor-line {
-  stroke: #d97706;
+  stroke: var(--chart-4);
   stroke-width: 1;
   stroke-dasharray: 4 3;
   pointer-events: none;
@@ -2592,7 +2806,7 @@ a {
   padding: 1rem;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--card);
 }
 
 @media (max-width: 900px) {
