@@ -1,3 +1,5 @@
+@import "tailwindcss";
+
 :root {
   --ink: #0b1220;
   --muted: #5a6477;
@@ -284,6 +286,7 @@ a {
   margin: 0;
   font-size: clamp(1.9rem, 3.5vw, 2.6rem);
   letter-spacing: -0.03em;
+  font-weight: 700;
   line-height: 1.15;
 }
 
@@ -351,6 +354,7 @@ a {
 .flow-card h3 {
   margin: 0;
   font-size: 1.02rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 
@@ -400,6 +404,7 @@ a {
 .feature-card h3 {
   margin: 0;
   font-size: 1.05rem;
+  font-weight: 700;
 }
 
 .feature-card p {
@@ -442,6 +447,7 @@ a {
   position: relative;
   margin: 0;
   font-size: clamp(1.8rem, 3.5vw, 2.4rem);
+  font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.2;
 }
@@ -582,6 +588,7 @@ a {
   margin: 0;
   max-width: 16ch;
   font-size: clamp(1.8rem, 3vw, 2.6rem);
+  font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.15;
 }
@@ -631,6 +638,7 @@ a {
 .auth-card h1 {
   margin: 0;
   font-size: 2rem;
+  font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.15;
 }
@@ -872,6 +880,7 @@ a {
 .page-header__title {
   margin: 0;
   font-size: clamp(1.6rem, 3vw, 2rem);
+  font-weight: 700;
   letter-spacing: -0.03em;
 }
 
@@ -905,6 +914,7 @@ a {
 .card__title {
   margin: 0;
   font-size: 1.05rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 
@@ -948,6 +958,7 @@ a {
 .panel__title {
   margin: 0 0 1rem;
   font-size: 1rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 
@@ -970,6 +981,7 @@ a {
 .section-title {
   margin: 0 0 1rem;
   font-size: 1.05rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 
@@ -1006,6 +1018,7 @@ a {
 .project-card__name {
   margin: 0;
   font-size: 1.05rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 
@@ -1051,6 +1064,7 @@ a {
 .module-card__name {
   margin: 0;
   font-size: 1rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 
@@ -1707,6 +1721,7 @@ a {
 .dialog__title {
   margin: 0;
   font-size: 1.15rem;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 
