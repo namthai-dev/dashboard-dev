@@ -24,6 +24,7 @@ import {
 import { WorkspaceStatusBar } from "../components/workspace/WorkspaceStatusBar";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { useHotkeys } from "../hooks/useHotkeys";
+import { useResizableExplorer } from "../hooks/useResizableExplorer";
 import { useWorkspaceTabs } from "../hooks/useWorkspaceTabs";
 import { ApiError } from "../services/http";
 import { listJobs } from "../services/jobs";
@@ -92,6 +93,7 @@ export function WorkspacePage() {
   const [fileError, setFileError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const explorer = useResizableExplorer(`ws:${workspaceId}:explorerWidth`);
 
   const files = useMemo(() => data?.files ?? [], [data?.files]);
   const selectedDirectory =
@@ -324,6 +326,9 @@ export function WorkspacePage() {
           >
             {downloading ? "Preparing ZIP…" : "Download ZIP"}
           </button>
+          <span className="workspace-bar__hints">
+            Ctrl/Cmd+S save · Alt+W close
+          </span>
         </div>
       </header>
 
@@ -337,7 +342,8 @@ export function WorkspacePage() {
         />
 
         {panel === "explorer" && (
-          <WorkspaceExplorer
+          <div className="explorer-shell" style={{ width: explorer.width }}>
+            <WorkspaceExplorer
             files={files}
             selectedFileId={selectedFileId}
             selectedDirectory={selectedDirectory}
@@ -354,8 +360,20 @@ export function WorkspacePage() {
               setEntryParent(selectedDirectory?.path ?? "");
               setEntryKind("DIR");
             }}
-            onDelete={setDeleteTarget}
-          />
+              onDelete={setDeleteTarget}
+            />
+            <div
+              className="explorer-shell__handle"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize explorer"
+              tabIndex={0}
+              onPointerDown={explorer.onPointerDown}
+              onPointerMove={explorer.onPointerMove}
+              onPointerUp={explorer.onPointerUp}
+              onKeyDown={explorer.onKeyDown}
+            />
+          </div>
         )}
 
         {panel === "revisions" && (
