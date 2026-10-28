@@ -1,27 +1,30 @@
-import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 
-import { Banner } from "../components/Banner";
+import { NewModuleDialog } from "../components/create/NewModuleDialog";
+import { NewWorkspaceDialog } from "../components/create/NewWorkspaceDialog";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { LoadingState } from "../components/LoadingState";
 import { PageHeader } from "../components/PageHeader";
-import { StatusBadge } from "../components/StatusBadge";
+import { ModulesSection } from "../components/project/ModulesSection";
+import { ProjectOverview } from "../components/project/ProjectOverview";
+import { Button } from "../components/ui/button";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { ApiError } from "../services/http";
 import { getProject } from "../services/projects";
-import { createModule, listModules } from "../services/rtl";
-import { createWorkspace, listWorkspaces } from "../services/workspaces";
+import { listModules } from "../services/rtl";
+import { listWorkspaces } from "../services/workspaces";
+import { useBreadcrumbs } from "../stores/breadcrumbs";
 
-const NAME_MAX_LENGTH = 200;
-const DESCRIPTION_MAX_LENGTH = 2000;
-
-function revisionLabel(count: number): string {
-  return count === 1 ? "1 revision" : `${count} revisions`;
-}
+type ProjectTab = "overview" | "modules";
 
 export function ProjectDetailPage() {
   const { projectId = "" } = useParams<{ projectId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab: ProjectTab =
+    searchParams.get("tab") === "modules" ? "modules" : "overview";
+
   const { data, error, loading, reload } = useApiQuery(
     () =>
       Promise.all([
@@ -31,74 +34,29 @@ export function ProjectDetailPage() {
       ]),
     [projectId],
   );
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [workspaceName, setWorkspaceName] = useState("");
-  const [workspaceDescription, setWorkspaceDescription] = useState("");
-  const [workspaceFormError, setWorkspaceFormError] = useState<string | null>(
-    null,
-  );
-  const [workspaceSubmitting, setWorkspaceSubmitting] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmedName = name.trim();
+  const [creatingModule, setCreatingModule] = useState(false);
+  const [creatingWorkspace, setCreatingWorkspace] = useState(false);
 
-    if (!trimmedName) {
-      setFormError("Module name is required.");
-      return;
+  const project = data?.[0];
+  useBreadcrumbs([
+    { label: "Projects", to: "/projects" },
+    { label: project?.name ?? "Project" },
+  ]);
+
+  function tabPath(target: ProjectTab): string {
+    const params = new URLSearchParams(searchParams);
+    if (target === "overview") {
+      params.delete("tab");
+    } else {
+      params.set("tab", target);
     }
+    const query = params.toString();
 
-    setFormError(null);
-    setSubmitting(true);
-
-    try {
-      await createModule(projectId, {
-        name: trimmedName,
-        description: description.trim() || null,
-      });
-      setName("");
-      setDescription("");
-      reload();
-    } catch (cause) {
-      setFormError(cause instanceof Error ? cause.message : "Something went wrong");
-    } finally {
-      setSubmitting(false);
-    }
+    return `/projects/${projectId}${query ? `?${query}` : ""}`;
   }
 
-  async function handleCreateWorkspace(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmedName = workspaceName.trim();
-
-    if (!trimmedName) {
-      setWorkspaceFormError("Workspace name is required.");
-      return;
-    }
-
-    setWorkspaceFormError(null);
-    setWorkspaceSubmitting(true);
-
-    try {
-      await createWorkspace(projectId, {
-        name: trimmedName,
-        description: workspaceDescription.trim() || null,
-      });
-      setWorkspaceName("");
-      setWorkspaceDescription("");
-      reload();
-    } catch (cause) {
-      setWorkspaceFormError(
-        cause instanceof Error ? cause.message : "Something went wrong",
-      );
-    } finally {
-      setWorkspaceSubmitting(false);
-    }
-  }
-
-  if (loading) {
+  if (loading && !data) {
     return <LoadingState label="Loading project…" />;
   }
 
@@ -124,154 +82,68 @@ export function ProjectDetailPage() {
     return null;
   }
 
-  const [project, modules, workspaces] = data;
+  const [projectRecord, modules, workspaces] = data;
 
   return (
     <>
-      <nav className="page__crumbs" aria-label="Breadcrumb">
-        <Link to="/projects">Projects</Link>
-        <span aria-hidden="true">/</span>
-        <span aria-current="page">{project.name}</span>
-      </nav>
-
       <PageHeader
-        title={project.name}
-        description={project.description ?? undefined}
+        title={projectRecord.name}
+        description={projectRecord.description ?? undefined}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => setCreatingModule(true)}>
+              New module
+            </Button>
+            <Button onClick={() => setCreatingWorkspace(true)}>
+              New workspace
+            </Button>
+          </>
+        }
       />
 
-      <section className="panel" aria-labelledby="new-module-title">
-        <h2 className="panel__title" id="new-module-title">
-          New module
-        </h2>
-        <form className="inline-form" onSubmit={handleSubmit}>
-          <label className="field">
-            <span>Name</span>
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="e.g. uart_core"
-              maxLength={NAME_MAX_LENGTH}
-              required
-            />
-          </label>
-          <label className="field">
-            <span>Description</span>
-            <input
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="Optional"
-              maxLength={DESCRIPTION_MAX_LENGTH}
-            />
-          </label>
-          <button
-            className="button button--primary"
-            type="submit"
-            disabled={submitting}
-          >
-            {submitting ? "Creating…" : "Create module"}
-          </button>
-        </form>
-        {formError && <Banner tone="error">{formError}</Banner>}
-      </section>
-
-      <section aria-labelledby="modules-title">
-        <h2 className="section-title" id="modules-title">
+      <nav className="tabs" aria-label="Project sections">
+        <Link
+          className="tabs__link"
+          to={tabPath("overview")}
+          aria-current={tab === "overview" ? "page" : undefined}
+        >
+          Overview
+        </Link>
+        <Link
+          className="tabs__link"
+          to={tabPath("modules")}
+          aria-current={tab === "modules" ? "page" : undefined}
+        >
           Modules
-        </h2>
-        {modules.length === 0 ? (
-          <EmptyState
-            title="No modules yet"
-            description="Register a module to start tracking its revisions."
-          />
-        ) : (
-          <ul className="module-list">
-            {modules.map((module) => (
-              <li className="module-card" key={module.id}>
-                <div className="module-card__main">
-                  <h3 className="module-card__name">
-                    <Link to={`/modules/${module.id}`}>{module.name}</Link>
-                  </h3>
-                  <p className="module-card__description">
-                    {module.description ?? "No description"}
-                  </p>
-                </div>
-                <div className="module-card__meta">
-                  <StatusBadge status={module.status} />
-                  <span className="module-card__revisions">
-                    {revisionLabel(module.revision_count)}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        </Link>
+      </nav>
 
-      <section className="panel" aria-labelledby="new-workspace-title">
-        <h2 className="panel__title" id="new-workspace-title">
-          New HDL workspace
-        </h2>
-        <form className="inline-form" onSubmit={handleCreateWorkspace}>
-          <label className="field">
-            <span>Name</span>
-            <input
-              value={workspaceName}
-              onChange={(event) => setWorkspaceName(event.target.value)}
-              placeholder="e.g. uart-block"
-              maxLength={NAME_MAX_LENGTH}
-              required
-            />
-          </label>
-          <label className="field">
-            <span>Description</span>
-            <input
-              value={workspaceDescription}
-              onChange={(event) => setWorkspaceDescription(event.target.value)}
-              placeholder="Optional"
-              maxLength={DESCRIPTION_MAX_LENGTH}
-            />
-          </label>
-          <button
-            className="button button--primary"
-            type="submit"
-            disabled={workspaceSubmitting}
-          >
-            {workspaceSubmitting ? "Creating…" : "Create workspace"}
-          </button>
-        </form>
-        {workspaceFormError && <Banner tone="error">{workspaceFormError}</Banner>}
-      </section>
+      {tab === "overview" ? (
+        <ProjectOverview
+          project={projectRecord}
+          workspaces={workspaces}
+          moduleCount={modules.length}
+          onNewWorkspace={() => setCreatingWorkspace(true)}
+        />
+      ) : (
+        <ModulesSection
+          modules={modules}
+          onNewModule={() => setCreatingModule(true)}
+        />
+      )}
 
-      <section aria-labelledby="workspaces-title">
-        <h2 className="section-title" id="workspaces-title">
-          HDL Workspaces
-        </h2>
-        {workspaces.length === 0 ? (
-          <EmptyState
-            title="No HDL workspaces yet"
-            description="Create a workspace to write HDL sources and run EDA jobs for this project."
-          />
-        ) : (
-          <ul className="project-grid">
-            {workspaces.map((workspace) => (
-              <li key={workspace.id}>
-                <Link
-                  className="project-card"
-                  to={`/workspaces/${workspace.id}`}
-                >
-                  <h3 className="project-card__name">{workspace.name}</h3>
-                  <p className="project-card__description">
-                    {workspace.description ?? "No description"}
-                  </p>
-                  <p className="project-card__meta">
-                    Top module: {workspace.top_module ?? "Not set"}
-                  </p>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <NewModuleDialog
+        projectId={projectId}
+        open={creatingModule}
+        onOpenChange={setCreatingModule}
+        onCreated={reload}
+      />
+      <NewWorkspaceDialog
+        projectId={projectId}
+        open={creatingWorkspace}
+        onOpenChange={setCreatingWorkspace}
+        onCreated={reload}
+      />
     </>
   );
 }

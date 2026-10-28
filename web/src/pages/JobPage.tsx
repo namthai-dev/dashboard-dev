@@ -11,6 +11,7 @@ import { SchematicView } from "../components/SchematicView";
 import { StatusBadge } from "../components/StatusBadge";
 import { WaveformViewer } from "../components/WaveformViewer";
 import { useApiQuery } from "../hooks/useApiQuery";
+import { useBreadcrumbs } from "../stores/breadcrumbs";
 import { formatDateTime } from "../lib/format";
 import { ApiError } from "../services/http";
 import {
@@ -114,6 +115,16 @@ export function JobPage() {
     return null;
   }
 
+  useBreadcrumbs([
+    { label: "Projects", to: "/projects" },
+    { label: workspaceQuery.data?.name ?? "Workspace", to: `/workspaces/${job.workspace_id}` },
+    {
+      label: `Revision #${job.revision_sequence}`,
+      to: `/workspaces/${job.workspace_id}/revisions/${job.revision_id}`,
+    },
+    { label: `${JOB_TYPE_LABELS[job.job_type]} job` },
+  ]);
+
   const active = isActive(job.status);
   const schematic = job.artifacts.find(
     (artifact) => artifact.kind === "SCHEMATIC",
@@ -210,22 +221,6 @@ export function JobPage() {
 
   return (
     <>
-      <nav className="page__crumbs" aria-label="Breadcrumb">
-        <Link to="/projects">Projects</Link>
-        <span aria-hidden="true">/</span>
-        <Link to={`/workspaces/${job.workspace_id}`}>
-          {workspaceQuery.data?.name ?? "Workspace"}
-        </Link>
-        <span aria-hidden="true">/</span>
-        <Link
-          to={`/workspaces/${job.workspace_id}/revisions/${job.revision_id}`}
-        >
-          Revision #{job.revision_sequence}
-        </Link>
-        <span aria-hidden="true">/</span>
-        <span aria-current="page">{JOB_TYPE_LABELS[job.job_type]} job</span>
-      </nav>
-
       <PageHeader
         title={`${JOB_TYPE_LABELS[job.job_type]} job`}
         actions={

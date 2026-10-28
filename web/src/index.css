@@ -1027,13 +1027,6 @@ html {
   padding: 2rem 2.5rem 4rem;
 }
 
-/* Workspaces manage their own height and scrolling. */
-.app-shell__main--full {
-  display: flex;
-  min-height: 0;
-  padding: 0;
-}
-
 /* Top bar */
 
 .top-bar {
@@ -1422,16 +1415,7 @@ html {
   margin-bottom: 0;
 }
 
-.inline-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto;
-  gap: 1rem;
-  align-items: end;
-}
 
-.inline-form .button {
-  white-space: nowrap;
-}
 
 .section-title {
   margin: 0 0 1rem;
@@ -1635,19 +1619,8 @@ html {
   color: var(--muted);
 }
 
-.revision-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-}
 
-.revision-form__wide {
-  grid-column: 1 / -1;
-}
 
-.revision-form .button {
-  justify-self: start;
-}
 
 .panel__subtitle {
   margin: 1.5rem 0 0.6rem;
@@ -1983,20 +1956,8 @@ html {
   gap: 0.5rem;
 }
 
-.handoff-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-  align-items: start;
-}
 
-.handoff-form__wide {
-  grid-column: 1 / -1;
-}
 
-.handoff-form .button {
-  justify-self: start;
-}
 
 .receiver-field {
   position: relative;
@@ -2303,21 +2264,8 @@ html {
 /* Responsive */
 
 @media (max-width: 760px) {
-  .inline-form {
-    grid-template-columns: 1fr;
-  }
 
-  .inline-form .button {
-    width: 100%;
-  }
 
-  .revision-form {
-    grid-template-columns: 1fr;
-  }
-
-  .handoff-form {
-    grid-template-columns: 1fr;
-  }
 
   .field--compact {
     width: 100%;
@@ -2507,9 +2455,6 @@ html {
 }
 
 .file-create-form__wide,
-.settings-form__wide {
-  grid-column: 1 / -1;
-}
 
 .file-create-form .button {
   justify-self: start;
@@ -2581,15 +2526,7 @@ html {
   overflow: auto;
 }
 
-.settings-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-}
 
-.settings-form .button {
-  justify-self: start;
-}
 
 .workspace-tabs {
   margin-bottom: 1rem;
@@ -2999,7 +2936,6 @@ html {
 }
 
 @media (max-width: 760px) {
-  .settings-form,
   .file-create-form {
     grid-template-columns: 1fr;
   }

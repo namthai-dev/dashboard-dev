@@ -8,6 +8,7 @@ import { LoadingState } from "../components/LoadingState";
 import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { useApiQuery } from "../hooks/useApiQuery";
+import { useBreadcrumbs } from "../stores/breadcrumbs";
 import { formatDate } from "../lib/format";
 import { listHandoffs } from "../services/handoffs";
 import { getRevisions } from "../services/rtl";
@@ -35,6 +36,8 @@ export function HandoffsPage() {
   const status =
     STATUS_OPTIONS.find((option) => option.value === requestedStatus)?.value ??
     null;
+
+  useBreadcrumbs([{ label: "Handoffs" }]);
 
   const { data, error, loading, reload } = useApiQuery(
     async () => {

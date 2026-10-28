@@ -4,6 +4,8 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Banner } from "../components/Banner";
 import { CodeEditor } from "../components/CodeEditor";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { EditWorkspaceDialog } from "../components/create/EditWorkspaceDialog";
+import { NewWorkspaceRevisionDialog } from "../components/create/NewWorkspaceRevisionDialog";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { FileTree } from "../components/FileTree";
@@ -11,13 +13,13 @@ import { LoadingState } from "../components/LoadingState";
 import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { useApiQuery } from "../hooks/useApiQuery";
+import { useBreadcrumbs } from "../stores/breadcrumbs";
 import { formatBytes, formatDate, formatDateTime } from "../lib/format";
 import { ApiError } from "../services/http";
 import { listJobs } from "../services/jobs";
 import { getProject } from "../services/projects";
 import {
   createFile,
-  createRevision,
   deleteFile,
   downloadWorkspaceZip,
   getFile,
@@ -39,32 +41,11 @@ const MODULE_NAME_MAX_LENGTH = 200;
 
 type WorkspaceTab = "revisions" | "jobs";
 
-interface SettingsDraft {
-  name: string;
-  description: string;
-  topModule: string;
-  simulationTopModule: string;
-}
-
 interface FileDraft {
   fileId: string;
   content: string;
   savedContent: string;
   version: number;
-}
-
-function settingsDraftFrom(workspace: {
-  name: string;
-  description: string | null;
-  top_module: string | null;
-  simulation_top_module: string | null;
-}): SettingsDraft {
-  return {
-    name: workspace.name,
-    description: workspace.description ?? "",
-    topModule: workspace.top_module ?? "",
-    simulationTopModule: workspace.simulation_top_module ?? "",
-  };
 }
 
 function fileCountLabel(count: number): string {
@@ -103,10 +84,7 @@ export function WorkspacePage() {
     [workspaceId, selectedFileId],
   );
 
-  const [settingsDraft, setSettingsDraft] = useState<SettingsDraft | null>(null);
-  const [settingsSaving, setSettingsSaving] = useState(false);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
-  const [settingsMessage, setSettingsMessage] = useState<string | null>(null);
+  const [editingSettings, setEditingSettings] = useState(false);
 
   const [creatingRevision, setCreatingRevision] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -167,6 +145,19 @@ export function WorkspacePage() {
     setFileError(null);
   }, [selectedFileId]);
 
+  useBreadcrumbs([
+    { label: "Projects", to: "/projects" },
+    ...(data
+      ? [
+          {
+            label: data.project.name,
+            to: `/projects/${data.project.id}`,
+          },
+        ]
+      : []),
+    { label: data?.workspace.name ?? "Workspace" },
+  ]);
+
   if (loading && !data) {
     return <LoadingState label="Loading workspace…" />;
   }
@@ -194,62 +185,10 @@ export function WorkspacePage() {
   }
 
   const { workspace, project, files, revisions, jobs } = data;
-  const settings = settingsDraft ?? settingsDraftFrom(workspace);
-
-  function handleSettingsChange(field: keyof SettingsDraft, value: string) {
-    setSettingsDraft({ ...settings, [field]: value });
-  }
-
-  async function handleSaveSettings(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmedName = settings.name.trim();
-
-    if (!trimmedName) {
-      setSettingsError("Workspace name is required.");
-      return;
-    }
-
-    setSettingsError(null);
-    setSettingsMessage(null);
-    setSettingsSaving(true);
-
-    try {
-      const updated = await updateWorkspace(workspaceId, {
-        name: trimmedName,
-        description: settings.description.trim() || null,
-        top_module: settings.topModule.trim() || null,
-        simulation_top_module: settings.simulationTopModule.trim() || null,
-      });
-      setData((current) =>
-        current ? { ...current, workspace: updated } : current,
-      );
-      setSettingsDraft(null);
-      setSettingsMessage("Workspace settings saved.");
-    } catch (cause) {
-      setSettingsError(
-        cause instanceof Error ? cause.message : "Something went wrong",
-      );
-    } finally {
-      setSettingsSaving(false);
-    }
-  }
-
-  async function handleCreateRevision() {
+  function handleRevisionCreated(sequence: number) {
     setActionError(null);
-    setActionMessage(null);
-    setCreatingRevision(true);
-
-    try {
-      const revision = await createRevision(workspaceId, {});
-      setActionMessage(`Revision #${revision.sequence} created.`);
-      reload();
-    } catch (cause) {
-      setActionError(
-        cause instanceof Error ? cause.message : "Something went wrong",
-      );
-    } finally {
-      setCreatingRevision(false);
-    }
+    setActionMessage(`Revision #${sequence} created.`);
+    reload();
   }
 
   async function handleDownloadZip() {
@@ -689,19 +628,18 @@ export function WorkspacePage() {
 
   return (
     <>
-      <nav className="page__crumbs" aria-label="Breadcrumb">
-        <Link to="/projects">Projects</Link>
-        <span aria-hidden="true">/</span>
-        <Link to={`/projects/${project.id}`}>{project.name}</Link>
-        <span aria-hidden="true">/</span>
-        <span aria-current="page">{workspace.name}</span>
-      </nav>
-
       <PageHeader
         title={workspace.name}
         description={workspace.description ?? undefined}
         actions={
           <>
+            <button
+              className="button button--ghost button--small"
+              type="button"
+              onClick={() => setEditingSettings(true)}
+            >
+              Settings
+            </button>
             <button
               className="button button--ghost button--small"
               type="button"
@@ -713,10 +651,9 @@ export function WorkspacePage() {
             <button
               className="button button--primary button--small"
               type="button"
-              onClick={handleCreateRevision}
-              disabled={creatingRevision}
+              onClick={() => setCreatingRevision(true)}
             >
-              {creatingRevision ? "Creating…" : "Create revision"}
+              Create revision
             </button>
           </>
         }
@@ -724,72 +661,6 @@ export function WorkspacePage() {
 
       {actionMessage && <Banner tone="success">{actionMessage}</Banner>}
       {actionError && <Banner tone="error">{actionError}</Banner>}
-
-      <section
-        className="panel workspace-settings"
-        aria-labelledby="workspace-settings-title"
-      >
-        <h2 className="panel__title" id="workspace-settings-title">
-          Settings
-        </h2>
-        <form className="settings-form" onSubmit={handleSaveSettings}>
-          <label className="field">
-            <span>Name</span>
-            <input
-              value={settings.name}
-              onChange={(event) =>
-                handleSettingsChange("name", event.target.value)
-              }
-              maxLength={NAME_MAX_LENGTH}
-              required
-            />
-          </label>
-          <label className="field">
-            <span>Description</span>
-            <input
-              value={settings.description}
-              onChange={(event) =>
-                handleSettingsChange("description", event.target.value)
-              }
-              placeholder="Optional"
-              maxLength={DESCRIPTION_MAX_LENGTH}
-            />
-          </label>
-          <label className="field">
-            <span>Top module</span>
-            <input
-              value={settings.topModule}
-              onChange={(event) =>
-                handleSettingsChange("topModule", event.target.value)
-              }
-              placeholder="e.g. top"
-              maxLength={MODULE_NAME_MAX_LENGTH}
-            />
-          </label>
-          <label className="field">
-            <span>Simulation top module</span>
-            <input
-              value={settings.simulationTopModule}
-              onChange={(event) =>
-                handleSettingsChange("simulationTopModule", event.target.value)
-              }
-              placeholder="e.g. tb_top"
-              maxLength={MODULE_NAME_MAX_LENGTH}
-            />
-          </label>
-          <div className="settings-form__wide">
-            <button
-              className="button button--primary button--small"
-              type="submit"
-              disabled={settingsSaving}
-            >
-              {settingsSaving ? "Saving…" : "Save settings"}
-            </button>
-          </div>
-        </form>
-        {settingsMessage && <Banner tone="success">{settingsMessage}</Banner>}
-        {settingsError && <Banner tone="error">{settingsError}</Banner>}
-      </section>
 
       <div className="workspace-layout">
         <section
@@ -927,6 +798,25 @@ export function WorkspacePage() {
         onCancel={() => {
           setDeleteTarget(null);
           setDeleteError(null);
+        }}
+      />
+
+      <NewWorkspaceRevisionDialog
+        workspaceId={workspaceId}
+        open={creatingRevision}
+        onOpenChange={setCreatingRevision}
+        onCreated={handleRevisionCreated}
+      />
+
+      <EditWorkspaceDialog
+        workspace={workspace}
+        open={editingSettings}
+        onOpenChange={setEditingSettings}
+        onSaved={(updated) => {
+          setData((current) =>
+            current ? { ...current, workspace: updated } : current,
+          );
+          setActionMessage("Workspace settings saved.");
         }}
       />
     </>

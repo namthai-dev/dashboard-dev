@@ -1,27 +1,21 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { Banner } from "../components/Banner";
+import { NewModuleRevisionDialog } from "../components/create/NewModuleRevisionDialog";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { LoadingState } from "../components/LoadingState";
 import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
+import { Button } from "../components/ui/button";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { formatDate } from "../lib/format";
 import { ApiError } from "../services/http";
 import { getProject } from "../services/projects";
-import {
-  createRevision,
-  getModule,
-  listRevisions,
-  updateModule,
-} from "../services/rtl";
+import { getModule, listRevisions, updateModule } from "../services/rtl";
 import { useAuth } from "../stores/auth";
-
-const COMMIT_ID_MAX_LENGTH = 100;
-const BRANCH_MAX_LENGTH = 200;
-const NOTES_MAX_LENGTH = 4000;
+import { useBreadcrumbs } from "../stores/breadcrumbs";
 
 function revisionLabel(count: number): string {
   return count === 1 ? "1 revision" : `${count} revisions`;
@@ -46,55 +40,16 @@ export function ModuleDetailPage() {
     [moduleId],
   );
 
-  const [commitId, setCommitId] = useState("");
-  const [branch, setBranch] = useState("");
-  const [sourceFiles, setSourceFiles] = useState("");
-  const [notes, setNotes] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [creatingRevision, setCreatingRevision] = useState(false);
   const [statusPending, setStatusPending] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  async function handleCreateRevision(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmedCommit = commitId.trim();
-    const trimmedBranch = branch.trim();
-
-    if (!trimmedCommit) {
-      setFormError("Commit ID is required.");
-      return;
-    }
-
-    if (!trimmedBranch) {
-      setFormError("Branch is required.");
-      return;
-    }
-
-    setFormError(null);
-    setSubmitting(true);
-
-    try {
-      await createRevision(moduleId, {
-        commit_id: trimmedCommit,
-        branch: trimmedBranch,
-        source_files: sourceFiles
-          .split("\n")
-          .map((line) => line.trim())
-          .filter((line) => line.length > 0),
-        notes: notes.trim() || null,
-      });
-      setCommitId("");
-      setBranch("");
-      setSourceFiles("");
-      setNotes("");
-      reload();
-    } catch (cause) {
-      setFormError(cause instanceof Error ? cause.message : "Something went wrong");
-    } finally {
-      setSubmitting(false);
-    }
-  }
+  useBreadcrumbs([
+    { label: "Projects", to: "/projects" },
+    { label: data?.project.name ?? "Project", to: data ? `/projects/${data.project.id}` : undefined },
+    { label: data?.module.name ?? "Module" },
+  ]);
 
   async function handleToggleStatus() {
     if (!data) {
@@ -108,9 +63,7 @@ export function ModuleDetailPage() {
 
     try {
       const updated = await updateModule(data.module.id, { status: nextStatus });
-      setData((current) =>
-        current ? { ...current, module: updated } : current,
-      );
+      setData((current) => (current ? { ...current, module: updated } : current));
       setStatusMessage(
         nextStatus === "ARCHIVED" ? "Module archived." : "Module restored.",
       );
@@ -149,37 +102,33 @@ export function ModuleDetailPage() {
     return null;
   }
 
-  const { module, project, revisions } = data;
+  const { module, revisions } = data;
   const isOwner = user?.id === module.owner_user_id;
 
   return (
     <>
-      <nav className="page__crumbs" aria-label="Breadcrumb">
-        <Link to="/projects">Projects</Link>
-        <span aria-hidden="true">/</span>
-        <Link to={`/projects/${project.id}`}>{project.name}</Link>
-        <span aria-hidden="true">/</span>
-        <span aria-current="page">{module.name}</span>
-      </nav>
-
       <PageHeader
         title={module.name}
         description={module.description ?? undefined}
         actions={
-          isOwner ? (
-            <button
-              className="button button--ghost button--small"
-              type="button"
-              onClick={handleToggleStatus}
-              disabled={statusPending}
-            >
-              {statusPending
-                ? "Saving…"
-                : module.status === "ACTIVE"
-                  ? "Archive module"
-                  : "Restore module"}
-            </button>
-          ) : undefined
+          <>
+            {isOwner && (
+              <Button
+                variant="outline"
+                onClick={handleToggleStatus}
+                disabled={statusPending}
+              >
+                {statusPending
+                  ? "Saving…"
+                  : module.status === "ACTIVE"
+                    ? "Archive module"
+                    : "Restore module"}
+              </Button>
+            )}
+            <Button onClick={() => setCreatingRevision(true)}>
+              New revision
+            </Button>
+          </>
         }
       />
 
@@ -208,63 +157,6 @@ export function ModuleDetailPage() {
         </dl>
       </section>
 
-      <section className="panel" aria-labelledby="new-revision-title">
-        <h2 className="panel__title" id="new-revision-title">
-          New revision
-        </h2>
-        <form className="revision-form" onSubmit={handleCreateRevision}>
-          <label className="field">
-            <span>Commit ID</span>
-            <input
-              value={commitId}
-              onChange={(event) => setCommitId(event.target.value)}
-              placeholder="e.g. 4f2a9c1"
-              maxLength={COMMIT_ID_MAX_LENGTH}
-              required
-            />
-          </label>
-          <label className="field">
-            <span>Branch</span>
-            <input
-              value={branch}
-              onChange={(event) => setBranch(event.target.value)}
-              placeholder="e.g. main"
-              maxLength={BRANCH_MAX_LENGTH}
-              required
-            />
-          </label>
-          <label className="field revision-form__wide">
-            <span>Source files (one per line)</span>
-            <textarea
-              value={sourceFiles}
-              onChange={(event) => setSourceFiles(event.target.value)}
-              placeholder={"rtl/uart_core.sv\nrtl/uart_baud.sv"}
-              rows={4}
-            />
-          </label>
-          <label className="field revision-form__wide">
-            <span>Notes</span>
-            <textarea
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              placeholder="Optional"
-              maxLength={NOTES_MAX_LENGTH}
-              rows={3}
-            />
-          </label>
-          <div className="revision-form__wide">
-            <button
-              className="button button--primary"
-              type="submit"
-              disabled={submitting}
-            >
-              {submitting ? "Creating…" : "Create revision"}
-            </button>
-          </div>
-        </form>
-        {formError && <Banner tone="error">{formError}</Banner>}
-      </section>
-
       <section aria-labelledby="revisions-title">
         <h2 className="section-title" id="revisions-title">
           Revisions
@@ -272,35 +164,43 @@ export function ModuleDetailPage() {
         {revisions.length === 0 ? (
           <EmptyState
             title="No revisions yet"
-            description="Record a revision to start attaching artifacts."
+            description="Record a revision to associate source with artifacts."
+            action={
+              <Button variant="outline" onClick={() => setCreatingRevision(true)}>
+                New revision
+              </Button>
+            }
           />
         ) : (
           <ul className="revision-list">
             {revisions.map((revision) => (
-              <li key={revision.id}>
-                <Link
-                  className="revision-card"
-                  to={`/revisions/${revision.id}`}
-                >
-                  <div className="revision-card__main">
-                    <span className="revision-card__commit">
+              <li className="revision-card" key={revision.id}>
+                <div className="revision-card__main">
+                  <h3 className="revision-card__title">
+                    <Link to={`/revisions/${revision.id}`}>
                       {revision.commit_id}
-                    </span>
-                    <span className="revision-card__branch">
-                      {revision.branch}
-                    </span>
-                  </div>
-                  <div className="revision-card__meta">
-                    <StatusBadge status={revision.status} />
-                    <span>{artifactLabel(revision.artifact_count)}</span>
-                    <span>{formatDate(revision.created_at)}</span>
-                  </div>
-                </Link>
+                    </Link>
+                  </h3>
+                  <p className="revision-card__branch">
+                    {revision.branch} · {artifactLabel(revision.artifact_count)}
+                  </p>
+                </div>
+                <div className="revision-card__meta">
+                  <StatusBadge status={revision.status} />
+                  <span>{formatDate(revision.created_at)}</span>
+                </div>
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      <NewModuleRevisionDialog
+        moduleId={moduleId}
+        open={creatingRevision}
+        onOpenChange={setCreatingRevision}
+        onCreated={reload}
+      />
     </>
   );
 }
