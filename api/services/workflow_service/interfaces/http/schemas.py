@@ -95,3 +95,37 @@ class HandoffDetailResponse(HandoffSummaryResponse):
     """A handoff with its full event history."""
 
     events: list[HandoffEventResponse]
+
+
+class FlowStageInput(BaseModel):
+    """One stage in a submitted flow configuration."""
+
+    stage: str
+    requires: list[str] = Field(default_factory=list)
+
+
+class FlowUpdate(BaseModel):
+    """The ordered stage list replacing a project's flow."""
+
+    stages: list[FlowStageInput]
+
+
+class FlowStageResponse(BaseModel):
+    """One stage in a project's stored flow."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    stage: str
+    requires: list[str]
+
+
+class FlowResponse(BaseModel):
+    """A project's flow configuration, stored or defaulted."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    project_id: UUID
+    stages: list[FlowStageResponse]
+    version: int
+    created_at: datetime | None
+    updated_at: datetime | None

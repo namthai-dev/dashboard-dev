@@ -1,0 +1,35 @@
+from uuid import UUID
+
+from services.workflow_service.apps.errors import InvalidFlow
+from services.workflow_service.apps.ports import FlowRepository
+from services.workflow_service.domains.stages import (
+    Flow,
+    default_stages,
+    parse_stages,
+    stage_entries,
+    validate_stages,
+)
+
+
+async def get_flow(repository: FlowRepository, project_id: UUID) -> Flow:
+    """Return a project's flow, falling back to the default linear flow."""
+    flow = await repository.get(project_id)
+    if flow is not None:
+        return flow
+    return Flow(
+        project_id=project_id,
+        stages=default_stages(),
+        version=0,
+        created_at=None,
+        updated_at=None,
+    )
+
+
+async def set_flow(
+    repository: FlowRepository, project_id: UUID, entries: list
+) -> Flow:
+    """Validate and store a project's flow configuration."""
+    problems = validate_stages(entries)
+    if problems:
+        raise InvalidFlow(problems)
+    return await repository.upsert(project_id, stage_entries(parse_stages(entries)))

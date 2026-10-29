@@ -142,3 +142,23 @@ class HandoffEventModel(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class FlowModel(Base):
+    __tablename__ = "flows"
+    __table_args__ = (
+        CheckConstraint("version >= 1", name="ck_workflow_flows_version"),
+        {"schema": "workflow"},
+    )
+
+    project_id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True), primary_key=True
+    )
+    stages: Mapped[list] = mapped_column(JSONB)
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

@@ -12,8 +12,15 @@ from services.workflow_service.apps.errors import (
     HandoffNotFound,
     IncompleteDeliverable,
     InvalidDeliverable,
+    InvalidFlow,
     InvalidHandoffTransition,
     SelfHandoff,
+)
+from services.workflow_service.apps.flow import (
+    get_flow as get_flow_use_case,
+)
+from services.workflow_service.apps.flow import (
+    set_flow as set_flow_use_case,
 )
 from services.workflow_service.apps.handoffs import (
     accept_handoff as accept_handoff_use_case,
@@ -39,9 +46,12 @@ from services.workflow_service.apps.handoffs import (
 from services.workflow_service.domains.handoff import Handoff, HandoffEvent, HandoffStatus
 from services.workflow_service.interfaces.http.dependencies import (
     CurrentUserId,
+    FlowRepositoryDep,
     HandoffRepositoryDep,
 )
 from services.workflow_service.interfaces.http.schemas import (
+    FlowResponse,
+    FlowUpdate,
     HandoffActionRequest,
     HandoffCreate,
     HandoffDetailResponse,
@@ -79,6 +89,10 @@ _ERRORS: dict[type[Exception], tuple[int, str]] = {
         status.HTTP_409_CONFLICT,
         "Deliverable evidence is incomplete",
     ),
+    InvalidFlow: (
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "Invalid flow configuration",
+    ),
 }
 
 
@@ -89,6 +103,8 @@ def _translate_errors() -> Iterator[None]:
         yield
     except tuple(_ERRORS) as error:
         status_code, detail = _ERRORS[type(error)]
+        if isinstance(error, InvalidFlow):
+            detail = str(error)
         raise HTTPException(status_code=status_code, detail=detail) from error
 
 
@@ -226,3 +242,29 @@ async def cancel_handoff(
             payload.comment if payload is not None else None,
         )
     return _to_detail(handoff, events)
+
+
+@router.get("/projects/{project_id}/flow", response_model=FlowResponse)
+async def get_project_flow(
+    project_id: UUID,
+    repository: FlowRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> FlowResponse:
+    """Return a project's flow, defaulting to the linear RTL-to-signoff flow."""
+    flow = await get_flow_use_case(repository, project_id)
+    return FlowResponse.model_validate(flow)
+
+
+@router.put("/projects/{project_id}/flow", response_model=FlowResponse)
+async def set_project_flow(
+    project_id: UUID,
+    payload: FlowUpdate,
+    repository: FlowRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> FlowResponse:
+    """Validate and replace a project's flow configuration."""
+    with _translate_errors():
+        flow = await set_flow_use_case(
+            repository, project_id, [stage.model_dump() for stage in payload.stages]
+        )
+    return FlowResponse.model_validate(flow)

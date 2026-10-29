@@ -8,6 +8,7 @@ from services.workflow_service.domains.handoff import (
     HandoffStatus,
     TransitionResult,
 )
+from services.workflow_service.domains.stages import Flow
 
 
 class HandoffRepository(Protocol):
@@ -35,3 +36,11 @@ class HandoffRepository(Protocol):
         actor_id: UUID,
         now: datetime,
     ) -> Handoff | None: ...
+
+
+class FlowRepository(Protocol):
+    """Persistence port for a project's configured stage flow."""
+
+    async def get(self, project_id: UUID) -> Flow | None: ...
+
+    async def upsert(self, project_id: UUID, stages: list[dict]) -> Flow: ...

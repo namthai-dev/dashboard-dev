@@ -5,6 +5,7 @@ from services.workflow_service.domains.errors import (
     HandoffNotFound,
     IncompleteDeliverable,
     InvalidDeliverable,
+    InvalidFlow,
     InvalidHandoffTransition,
     SelfHandoff,
 )
@@ -16,6 +17,7 @@ __all__ = [
     "HandoffNotFound",
     "IncompleteDeliverable",
     "InvalidDeliverable",
+    "InvalidFlow",
     "InvalidHandoffTransition",
     "SelfHandoff",
 ]
