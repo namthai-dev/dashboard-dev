@@ -14,6 +14,14 @@ class RunStatus(StrEnum):
     CANCELLED = "CANCELLED"
 
 
+class ArtifactKind(StrEnum):
+    """Kind of file a synthesis run produces."""
+
+    LOG = "LOG"
+    NETLIST = "NETLIST"
+    SCHEMATIC = "SCHEMATIC"
+
+
 @dataclass(frozen=True)
 class SynthesisRun:
     """A synthesis run against one accepted DV_RESULT deliverable."""
@@ -27,6 +35,9 @@ class SynthesisRun:
     metrics: dict | None
     error_message: str | None
     version: int
+    bundle_key: str | None
+    bundle_sha256: str | None
+    bundle_size_bytes: int | None
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
@@ -35,3 +46,23 @@ class SynthesisRun:
     def can_cancel(self) -> bool:
         """Only a queued run can be cancelled; terminal states are immutable."""
         return self.status is RunStatus.QUEUED
+
+    @property
+    def can_prepare(self) -> bool:
+        """Only a queued run can take on a deliverable bundle."""
+        return self.status is RunStatus.QUEUED
+
+
+@dataclass(frozen=True)
+class SynthesisRunArtifact:
+    """A file a synthesis run uploaded."""
+
+    id: UUID
+    run_id: UUID
+    kind: ArtifactKind
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    object_key: str
+    created_at: datetime

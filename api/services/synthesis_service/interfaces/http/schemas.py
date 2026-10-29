@@ -34,6 +34,21 @@ class SynthesisRunResponse(BaseModel):
     metrics: dict | None = Field(default=None)
     error_message: str | None
     version: int
+    bundle_key: str | None
+    bundle_sha256: str | None
+    bundle_size_bytes: int | None
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
+
+
+class SynthesisPrepareRequest(BaseModel):
+    """The accepted DV deliverable envelope to synthesize."""
+
+    deliverable: dict
+
+
+class SynthesisPrepareResponse(BaseModel):
+    """A prepared run that has been queued for execution."""
+
+    run: SynthesisRunResponse
