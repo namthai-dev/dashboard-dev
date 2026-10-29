@@ -7,6 +7,7 @@ from uuid import UUID
 from services.synthesis_service.domains.entities import (
     ArtifactKind,
     RunStatus,
+    SynthesisRelease,
     SynthesisRun,
     SynthesisRunArtifact,
 )
@@ -104,6 +105,23 @@ class SynthesisRunRepository(Protocol):
     ) -> SynthesisRunArtifact | None: ...
 
     async def artifacts_for_run(self, run_id: UUID) -> list[SynthesisRunArtifact]: ...
+
+    async def get_release_for_run(
+        self, run_id: UUID
+    ) -> SynthesisRelease | None: ...
+
+    async def get_release(self, release_id: UUID) -> SynthesisRelease | None: ...
+
+    async def add_release(
+        self,
+        release_id: UUID,
+        run_id: UUID,
+        evidence: dict,
+        bundle_object_key: str,
+        bundle_sha256: str,
+        bundle_size_bytes: int,
+        published_by_user_id: UUID,
+    ) -> SynthesisRelease: ...
 
 
 class SynthesisStorage(Protocol):

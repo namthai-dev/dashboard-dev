@@ -81,6 +81,20 @@ def _dv_evidence_problems(evidence) -> list[str]:
     return problems
 
 
+def _result_evidence_problems(evidence) -> list[str]:
+    if not isinstance(evidence, dict) or not evidence:
+        return ["evidence is required"]
+
+    problems = []
+    if not isinstance(evidence.get("policy"), dict):
+        problems.append("evidence.policy is required")
+    if not isinstance(evidence.get("metrics"), dict):
+        problems.append("evidence.metrics is required")
+    if not isinstance(evidence.get("run"), dict):
+        problems.append("evidence.run is required")
+    return problems
+
+
 def envelope_problems(
     kind: DeliverableKind,
     deliverable_id,
@@ -109,6 +123,8 @@ def envelope_problems(
     problems.extend(_consistent(kind, deliverable_id, project_id, deliverable))
     if kind is DeliverableKind.DV_RESULT:
         problems.extend(_dv_evidence_problems(deliverable.get("evidence")))
+    elif kind is DeliverableKind.SYNTHESIS_RESULT:
+        problems.extend(_result_evidence_problems(deliverable.get("evidence")))
     else:
         problems.extend(_evidence_problems(deliverable.get("evidence")))
     problems.extend(_bundle_problems(deliverable.get("bundle")))

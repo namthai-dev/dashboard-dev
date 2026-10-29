@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { Banner } from "../components/Banner";
+import { NewHandoffDialog } from "../components/create/NewHandoffDialog";
+import { StartSynthesisDialog } from "../components/create/StartSynthesisDialog";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DvResultEvidence } from "../components/DvResultEvidence";
 import { EmptyState } from "../components/EmptyState";
@@ -11,6 +13,7 @@ import { LoadingState } from "../components/LoadingState";
 import { PageHeader } from "../components/PageHeader";
 import { ReleaseEvidence } from "../components/ReleaseEvidence";
 import { StatusBadge } from "../components/StatusBadge";
+import { SynthesisResultEvidence } from "../components/SynthesisResultEvidence";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { formatDate } from "../lib/format";
 import { createDvRun, prepareDvRun } from "../services/dv";
@@ -90,6 +93,7 @@ export function HandoffDetailPage() {
 
   const [pending, setPending] = useState(false);
   const [startingRun, setStartingRun] = useState(false);
+  const [startingSynthesis, setStartingSynthesis] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -321,6 +325,10 @@ export function HandoffDetailPage() {
     handoff.status === "ACCEPTED" &&
     handoff.deliverable_kind === "HDL_REVISION" &&
     (handoff.project_id !== null || revision !== null);
+  const canStartSynthesis =
+    handoff.status === "ACCEPTED" &&
+    handoff.deliverable_kind === "DV_RESULT" &&
+    handoff.project_id !== null;
 
   const submitterEmail =
     users.get(handoff.submitter_user_id)?.email ?? "Unknown user";
@@ -346,6 +354,15 @@ export function HandoffDetailPage() {
                 disabled={startingRun}
               >
                 {startingRun ? "Starting…" : "Start DV run"}
+              </button>
+            )}
+            {canStartSynthesis && (
+              <button
+                className="button button--primary button--small"
+                type="button"
+                onClick={() => setStartingSynthesis(true)}
+              >
+                Start synthesis
               </button>
             )}
             {hasActions && (
@@ -439,7 +456,16 @@ export function HandoffDetailPage() {
           <div className="meta-list__item">
             <dt>Deliverable</dt>
             <dd>
-              {handoff.deliverable_kind === "DV_RESULT" ? (
+              {handoff.deliverable_kind === "SYNTHESIS_RESULT" ? (
+                <>
+                  <span className="meta-list__mono">Synthesis results</span>{" "}
+                  <span>
+                    {handoff.deliverable.evidence?.metrics
+                      ? `${handoff.deliverable.evidence.metrics.cells ?? "?"} cells`
+                      : ""}
+                  </span>
+                </>
+              ) : handoff.deliverable_kind === "DV_RESULT" ? (
                 <>
                   <span className="meta-list__mono">DV results</span>{" "}
                   <span>
@@ -527,6 +553,11 @@ export function HandoffDetailPage() {
           <DvResultEvidence evidence={handoff.deliverable.evidence} />
         )}
 
+      {handoff.deliverable_kind === "SYNTHESIS_RESULT" &&
+        handoff.deliverable.evidence && (
+          <SynthesisResultEvidence evidence={handoff.deliverable.evidence} />
+        )}
+
       <section aria-labelledby="handoff-timeline-title">
         <h2 className="section-title" id="handoff-timeline-title">
           Timeline
@@ -583,6 +614,15 @@ export function HandoffDetailPage() {
         onConfirm={handleCancel}
         onCancel={() => setCancelOpen(false)}
       />
+
+      {data && canStartSynthesis && (
+        <StartSynthesisDialog
+          handoff={handoff}
+          open={startingSynthesis}
+          onOpenChange={setStartingSynthesis}
+          onStarted={(runId) => navigate(`/synthesis/runs/${runId}`)}
+        />
+      )}
     </>
   );
 }

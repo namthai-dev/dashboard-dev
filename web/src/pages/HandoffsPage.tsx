@@ -249,6 +249,17 @@ export function HandoffsPage() {
                                   : "Verification results"}
                               </span>
                             </span>
+                          ) : handoff.deliverable_kind === "SYNTHESIS_RESULT" ? (
+                            <span className="table__stack">
+                              <span className="table__title">
+                                Synthesis results
+                              </span>
+                              <span className="table__meta">
+                                {handoff.deliverable.evidence?.metrics
+                                  ? `${handoff.deliverable.evidence.metrics.cells ?? "?"} cells`
+                                  : "QoR metrics"}
+                              </span>
+                            </span>
                           ) : (
                             <span className="table__meta">
                               Deliverable unavailable

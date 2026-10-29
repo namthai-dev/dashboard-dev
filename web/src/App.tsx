@@ -15,6 +15,7 @@ import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { RevisionDetailPage } from "./pages/RevisionDetailPage";
 import { RevisionPage } from "./pages/RevisionPage";
+import { SynthesisRunPage } from "./pages/SynthesisRunPage";
 import { WorkspacePage } from "./pages/WorkspacePage";
 import { AuthProvider } from "./stores/auth";
 import { BreadcrumbProvider } from "./stores/breadcrumbs";
@@ -44,6 +45,10 @@ export function App() {
               <Route path="/modules/:moduleId" element={<ModuleDetailPage />} />
               <Route path="/jobs/:jobId" element={<JobPage />} />
               <Route path="/dv/runs/:runId" element={<DvRunPage />} />
+              <Route
+                path="/synthesis/runs/:runId"
+                element={<SynthesisRunPage />}
+              />
               <Route
                 path="/revisions/:revisionId"
                 element={<RevisionDetailPage />}

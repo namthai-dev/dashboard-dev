@@ -17,7 +17,12 @@ from services.synthesis_service.infras.repository import (
     SqlAlchemySynthesisRunRepository,
 )
 from services.synthesis_service.infras.storage import get_synthesis_storage
-from services.synthesis_service.settings import AUTH_ALGORITHM, AUTH_SECRET_KEY
+from services.synthesis_service.settings import (
+    AUTH_ALGORITHM,
+    AUTH_SECRET_KEY,
+    SYNTHESIS_MAX_BUNDLE_BYTES,
+    SYNTHESIS_MAX_UNCOMPRESSED_BYTES,
+)
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
@@ -40,6 +45,22 @@ SynthesisStorageDep = Annotated[
 ]
 
 RunQueueDep = Annotated[RunQueue, Depends(get_synthesis_queue)]
+
+
+def get_max_bundle_bytes() -> int:
+    """Return the byte cap applied to a deliverable bundle."""
+    return SYNTHESIS_MAX_BUNDLE_BYTES
+
+
+MaxBundleBytesDep = Annotated[int, Depends(get_max_bundle_bytes)]
+
+
+def get_max_uncompressed_bytes() -> int:
+    """Return the byte cap applied to an extracted deliverable bundle."""
+    return SYNTHESIS_MAX_UNCOMPRESSED_BYTES
+
+
+MaxUncompressedBytesDep = Annotated[int, Depends(get_max_uncompressed_bytes)]
 
 
 def get_current_user_id(
