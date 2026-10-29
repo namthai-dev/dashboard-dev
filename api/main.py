@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from services.auth_service.interfaces.http.router import router as auth_router
+from services.dv_service.infras.queue import close_run_queue
 from services.dv_service.interfaces.http.router import router as dv_router
 from services.hdl_service.infras.queue import close_job_queue
 from services.hdl_service.interfaces.http.router import router as hdl_router
@@ -19,6 +20,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Release process-wide resources when the API shuts down."""
     yield
     await close_job_queue()
+    await close_run_queue()
 
 
 def create_app() -> FastAPI:

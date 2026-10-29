@@ -11,6 +11,7 @@ from services.dv_service.apps.errors import (
     DvRunNotCancellable,
     DvRunNotFound,
     DvRunNotPreparable,
+    QueueUnavailable,
 )
 from services.dv_service.apps.prepare import (
     prepare_run as prepare_run_use_case,
@@ -33,6 +34,7 @@ from services.dv_service.interfaces.http.dependencies import (
     DvStorageDep,
     MaxBundleBytesDep,
     MaxUncompressedBytesDep,
+    RunQueueDep,
 )
 from services.dv_service.interfaces.http.schemas import (
     DvPrepareRequest,
@@ -65,6 +67,10 @@ _ERRORS: dict[type[Exception], tuple[int, str]] = {
     DiscoveryFailed: (
         status.HTTP_409_CONFLICT,
         "No testcases discovered",
+    ),
+    QueueUnavailable: (
+        status.HTTP_502_BAD_GATEWAY,
+        "Job queue unavailable",
     ),
 }
 
@@ -144,6 +150,7 @@ async def prepare_run(
     payload: DvPrepareRequest,
     repository: DvRunRepositoryDep,
     storage: DvStorageDep,
+    queue: RunQueueDep,
     max_bundle_bytes: MaxBundleBytesDep,
     max_uncompressed_bytes: MaxUncompressedBytesDep,
     current_user_id: CurrentUserId,
@@ -153,6 +160,7 @@ async def prepare_run(
         run, tests, compile_inputs = await prepare_run_use_case(
             repository,
             storage,
+            queue,
             run_id,
             payload.deliverable,
             max_bundle_bytes,

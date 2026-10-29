@@ -22,6 +22,13 @@ class DvTestStatus(StrEnum):
     FAIL = "FAIL"
 
 
+class ArtifactKind(StrEnum):
+    """Kind of file a DV run produces."""
+
+    LOG = "LOG"
+    VCD = "VCD"
+
+
 @dataclass(frozen=True)
 class DvRun:
     """A design-verification run against one accepted upstream deliverable."""
@@ -65,3 +72,18 @@ class DvTest:
     vcd_artifact_id: UUID | None
     created_at: datetime
     updated_at: datetime
+
+
+@dataclass(frozen=True)
+class DvRunArtifact:
+    """A file a DV run uploaded for one of its testcases."""
+
+    id: UUID
+    run_id: UUID
+    kind: ArtifactKind
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    object_key: str
+    created_at: datetime

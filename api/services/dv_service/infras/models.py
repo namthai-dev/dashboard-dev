@@ -21,6 +21,7 @@ _STATUS_VALUES = (
     "'QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED'"
 )
 _TEST_STATUS_VALUES = "'PENDING', 'PASS', 'FAIL'"
+_ARTIFACT_KINDS = "'LOG', 'VCD'"
 
 
 class Base(DeclarativeBase):
@@ -107,4 +108,39 @@ class DvTestModel(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class DvRunArtifactModel(Base):
+    __tablename__ = "dv_run_artifacts"
+    __table_args__ = (
+        CheckConstraint(
+            f"kind IN ({_ARTIFACT_KINDS})", name="ck_dv_run_artifacts_kind"
+        ),
+        CheckConstraint(
+            "size_bytes > 0", name="ck_dv_run_artifacts_size_bytes"
+        ),
+        CheckConstraint(
+            "length(sha256) = 64", name="ck_dv_run_artifacts_sha256"
+        ),
+        UniqueConstraint("object_key", name="uq_dv_run_artifacts_object_key"),
+        Index("ix_dv_run_artifacts_run_kind", "run_id", "kind"),
+        {"schema": "dv"},
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    run_id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True),
+        ForeignKey("dv.dv_runs.id", ondelete="CASCADE"),
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    filename: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str] = mapped_column(String(255))
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    sha256: Mapped[str] = mapped_column(String(64))
+    object_key: Mapped[str] = mapped_column(String(512))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
     )

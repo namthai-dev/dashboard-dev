@@ -11,9 +11,10 @@ from services.dv_service.domains.entities import RunStatus
 from services.dv_service.interfaces.http.dependencies import (
     get_dv_run_repository,
     get_dv_storage,
+    get_run_queue,
 )
 from tests.conftest import auth_headers
-from tests.dv_fakes import FakeDvRunRepository, FakeDvStorage
+from tests.dv_fakes import FakeDvRunRepository, FakeDvStorage, FakeRunQueue
 
 COUNTER_FILES = {
     "project.yaml": b"name: counter\n",
@@ -73,12 +74,20 @@ def storage() -> FakeDvStorage:
 
 
 @pytest.fixture
+def queue() -> FakeRunQueue:
+    return FakeRunQueue()
+
+
+@pytest.fixture
 def client(
-    repository: FakeDvRunRepository, storage: FakeDvStorage
+    repository: FakeDvRunRepository,
+    storage: FakeDvStorage,
+    queue: FakeRunQueue,
 ) -> TestClient:
     app = create_app()
     app.dependency_overrides[get_dv_run_repository] = lambda: repository
     app.dependency_overrides[get_dv_storage] = lambda: storage
+    app.dependency_overrides[get_run_queue] = lambda: queue
     return TestClient(app)
 
 
@@ -104,7 +113,7 @@ def seed_bundle(repository, storage, data: bytes):
 
 
 def test_prepare_discovers_counter_testcase(
-    client, repository, storage
+    client, repository, storage, queue
 ) -> None:
     data = build_zip(COUNTER_FILES)
     run = seed_bundle(repository, storage, data)
@@ -119,6 +128,7 @@ def test_prepare_discovers_counter_testcase(
     assert body["run"]["bundle_sha256"] == hashlib.sha256(data).hexdigest()
     assert body["run"]["bundle_size_bytes"] == len(data)
     assert body["run"]["version"] == 2
+    assert queue.enqueued == [run.id]
 
 
 def test_prepare_is_idempotent(client, repository, storage) -> None:
@@ -288,3 +298,21 @@ def test_non_queued_run_cannot_be_prepared(client, repository, storage) -> None:
         envelope(run.deliverable_id, data),
         expected_status=409,
     )
+
+
+def test_queue_failure_is_502_and_run_stays_queued(
+    client, repository, storage, queue
+) -> None:
+    data = build_zip(COUNTER_FILES)
+    run = seed_bundle(repository, storage, data)
+    queue.fail_enqueue = True
+
+    prepare(
+        client,
+        run.id,
+        envelope(run.deliverable_id, data),
+        expected_status=502,
+    )
+
+    assert repository.runs[run.id].status is RunStatus.QUEUED
+    assert repository.tests_by_run[run.id]

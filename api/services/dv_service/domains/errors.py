@@ -24,3 +24,11 @@ class UnsafeArchive(Exception):
 
 class DiscoveryFailed(Exception):
     """Raised when a bundle contains no testcases to run."""
+
+
+class QueueUnavailable(Exception):
+    """Raised when the job queue cannot accept a run."""
+
+
+class ToolTimeout(Exception):
+    """Raised when a DV tool exceeds its wall-clock limit."""

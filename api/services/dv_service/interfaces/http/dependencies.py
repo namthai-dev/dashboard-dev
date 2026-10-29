@@ -6,8 +6,9 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.dv_service.apps.ports import DvRunRepository, DvStorage
+from services.dv_service.apps.ports import DvRunRepository, DvStorage, RunQueue
 from services.dv_service.infras.database import get_session
+from services.dv_service.infras.queue import get_run_queue
 from services.dv_service.infras.repository import SqlAlchemyDvRunRepository
 from services.dv_service.infras.storage import get_dv_storage
 from services.dv_service.settings import (
@@ -30,6 +31,8 @@ def get_dv_run_repository(session: SessionDep) -> DvRunRepository:
 DvRunRepositoryDep = Annotated[DvRunRepository, Depends(get_dv_run_repository)]
 
 DvStorageDep = Annotated[DvStorage, Depends(get_dv_storage)]
+
+RunQueueDep = Annotated[RunQueue, Depends(get_run_queue)]
 
 
 def get_max_bundle_bytes() -> int:
