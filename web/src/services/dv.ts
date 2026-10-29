@@ -7,7 +7,6 @@ import type {
   Waveform,
 } from "../types";
 import { request, requestBlob } from "./http";
-
 export function listDvRuns(projectId: string): Promise<DvRun[]> {
   return request<DvRun[]>(`/dv/runs?project_id=${projectId}`);
 }
@@ -44,4 +43,14 @@ export function downloadDvArtifact(artifactId: string): Promise<Blob> {
 
 export function getDvWaveform(artifactId: string): Promise<Waveform> {
   return request<Waveform>(`/dv/run-artifacts/${artifactId}/waveform`);
+}
+
+export function publishDvRun(runId: string): Promise<DeliverableEnvelope> {
+  return request<DeliverableEnvelope>(`/dv/runs/${runId}/publish`, {
+    method: "POST",
+  });
+}
+
+export function getDvRelease(runId: string): Promise<DeliverableEnvelope> {
+  return request<DeliverableEnvelope>(`/dv/runs/${runId}/release`);
 }

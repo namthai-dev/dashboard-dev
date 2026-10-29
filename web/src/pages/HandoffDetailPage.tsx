@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { Banner } from "../components/Banner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { DvResultEvidence } from "../components/DvResultEvidence";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { HandoffTimeline } from "../components/HandoffTimeline";
@@ -438,7 +439,16 @@ export function HandoffDetailPage() {
           <div className="meta-list__item">
             <dt>Deliverable</dt>
             <dd>
-              {handoff.deliverable_kind === "HDL_REVISION" ? (
+              {handoff.deliverable_kind === "DV_RESULT" ? (
+                <>
+                  <span className="meta-list__mono">DV results</span>{" "}
+                  <span>
+                    {handoff.deliverable.evidence?.counts
+                      ? `${handoff.deliverable.evidence.counts.passed}/${handoff.deliverable.evidence.counts.total} passed`
+                      : ""}
+                  </span>
+                </>
+              ) : handoff.deliverable_kind === "HDL_REVISION" ? (
                 releaseRevision ? (
                   <>
                     <Link
@@ -510,6 +520,11 @@ export function HandoffDetailPage() {
             releaseId={handoff.deliverable_id}
             evidence={handoff.deliverable.evidence}
           />
+        )}
+
+      {handoff.deliverable_kind === "DV_RESULT" &&
+        handoff.deliverable.evidence && (
+          <DvResultEvidence evidence={handoff.deliverable.evidence} />
         )}
 
       <section aria-labelledby="handoff-timeline-title">

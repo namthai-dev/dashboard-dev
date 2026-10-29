@@ -155,7 +155,7 @@ export function ReleaseEvidence({ releaseId, evidence }: ReleaseEvidenceProps) {
       {evidence.policy && (
         <p className="panel__note">
           Required jobs:{" "}
-          {evidence.policy.required_job_types.join(", ") || "none"}
+          {evidence.policy.required_job_types?.join(", ") || "none"}
         </p>
       )}
 

@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from services.dv_service.apps.ports import TestExecution
 from services.dv_service.domains.entities import (
     ArtifactKind,
+    DvRelease,
     DvRun,
     DvRunArtifact,
     DvTest,
@@ -25,6 +26,7 @@ class FakeDvRunRepository:
         self.runs: dict[UUID, DvRun] = {}
         self.tests_by_run: dict[UUID, list[DvTest]] = {}
         self.artifacts: dict[UUID, DvRunArtifact] = {}
+        self.releases: dict[UUID, DvRelease] = {}
         self._tick = 0
 
     def _now(self) -> datetime:
@@ -268,6 +270,51 @@ class FakeDvRunRepository:
 
     async def get_artifact(self, artifact_id: UUID) -> DvRunArtifact | None:
         return self.artifacts.get(artifact_id)
+
+    async def artifacts_for_run(self, run_id: UUID) -> list[DvRunArtifact]:
+        return sorted(
+            (
+                artifact
+                for artifact in self.artifacts.values()
+                if artifact.run_id == run_id
+            ),
+            key=lambda artifact: (artifact.created_at, artifact.id),
+        )
+
+    async def get_release_for_run(self, run_id: UUID) -> DvRelease | None:
+        for release in self.releases.values():
+            if release.run_id == run_id:
+                return release
+        return None
+
+    async def get_release(self, release_id: UUID) -> DvRelease | None:
+        return self.releases.get(release_id)
+
+    async def add_release(
+        self,
+        release_id: UUID,
+        run_id: UUID,
+        evidence: dict,
+        bundle_object_key: str,
+        bundle_sha256: str,
+        bundle_size_bytes: int,
+        published_by_user_id: UUID,
+    ) -> DvRelease:
+        existing = await self.get_release_for_run(run_id)
+        if existing is not None:
+            return existing
+        release = DvRelease(
+            id=release_id,
+            run_id=run_id,
+            evidence=evidence,
+            bundle_object_key=bundle_object_key,
+            bundle_sha256=bundle_sha256,
+            bundle_size_bytes=bundle_size_bytes,
+            published_by_user_id=published_by_user_id,
+            published_at=self._now(),
+        )
+        self.releases[release_id] = release
+        return release
 
 
 class FakeDvStorage:

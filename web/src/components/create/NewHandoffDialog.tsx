@@ -148,7 +148,9 @@ export function NewHandoffDialog({
       description={
         deliverableKind === "HDL_REVISION"
           ? "Sends this published HDL release to another engineer for review."
-          : "Sends this sealed revision to another engineer for review."
+          : deliverableKind === "DV_RESULT"
+            ? "Sends these verification results to another engineer for review."
+            : "Sends this sealed revision to another engineer for review."
       }
       submitLabel="Create handoff"
       pendingLabel="Creating…"

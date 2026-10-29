@@ -87,7 +87,7 @@ export type HandoffEventType =
   | "REJECTED"
   | "CANCELLED";
 
-export type DeliverableKind = "RTL_REVISION" | "HDL_REVISION";
+export type DeliverableKind = "RTL_REVISION" | "HDL_REVISION" | "DV_RESULT";
 
 export interface DeliverableEvidenceJob {
   job_type: JobType;
@@ -99,9 +99,10 @@ export interface DeliverableEvidenceJob {
 }
 
 export interface DeliverableEvidenceArtifact {
-  job_id: string;
+  test?: string;
+  job_id?: string;
   artifact_id: string;
-  kind: ArtifactKind;
+  kind: ArtifactKind | DvArtifactKind;
   filename: string;
   sha256: string;
   size_bytes: number;
@@ -109,7 +110,7 @@ export interface DeliverableEvidenceArtifact {
 }
 
 export interface DeliverableEvidence {
-  policy?: { required_job_types: JobType[] };
+  policy?: { required_job_types?: JobType[]; required_test_status?: DvTestStatus };
   revision?: {
     workspace_id: string;
     revision_id: string;
@@ -118,8 +119,26 @@ export interface DeliverableEvidence {
     simulation_top_module: string | null;
     manifest_sha256: string;
   };
+  run?: {
+    run_id: string;
+    project_id: string;
+    handoff_id: string;
+    upstream_deliverable_id: string;
+    bundle_sha256: string;
+  };
+  counts?: { total: number; passed: number; failed: number };
+  tests?: DvEvidenceTest[];
   jobs?: DeliverableEvidenceJob[];
   artifacts?: DeliverableEvidenceArtifact[];
+}
+
+export interface DvEvidenceTest {
+  name: string;
+  top_module: string;
+  status: DvTestStatus;
+  exit_code: number | null;
+  log_artifact_id: string | null;
+  vcd_artifact_id: string | null;
 }
 
 export interface DeliverableBundle {

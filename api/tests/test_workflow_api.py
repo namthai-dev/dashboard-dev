@@ -719,3 +719,78 @@ def test_legacy_rtl_handoff_without_project_id_is_readable(
 
     assert response.status_code == 200
     assert response.json()["revision_id"] == str(handoff.deliverable_id)
+
+
+def dv_envelope(
+    project_id: UUID,
+    deliverable_id: UUID,
+    *,
+    status: str = "PASS",
+) -> dict:
+    """Build a structurally valid DV_RESULT envelope."""
+    return {
+        "contract_version": 1,
+        "deliverable_kind": "DV_RESULT",
+        "deliverable_id": str(deliverable_id),
+        "project_id": str(project_id),
+        "produced_by_stage": "DV",
+        "produced_by_service": "dv_service",
+        "source_revision_id": str(uuid4()),
+        "evidence": {
+            "policy": {"required_test_status": "PASS"},
+            "counts": {"total": 1, "passed": 1, "failed": 0},
+            "tests": [{"name": "counter_tb", "status": status}],
+            "artifacts": [],
+        },
+        "bundle": {
+            "object_key": f"deliverables/{deliverable_id}/bundle.zip",
+            "sha256": "b" * 64,
+            "size_bytes": 2048,
+            "content_type": "application/zip",
+        },
+        "created_by_user_id": str(SUBMITTER_ID),
+        "created_at": "2026-10-29T12:00:00Z",
+    }
+
+
+def test_create_dv_result_handoff_keeps_evidence(client, headers) -> None:
+    project_id = uuid4()
+    deliverable_id = uuid4()
+
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "deliverable_kind": "DV_RESULT",
+            "deliverable_id": str(deliverable_id),
+            "project_id": str(project_id),
+            "receiver_user_id": str(RECEIVER_ID),
+            "deliverable": dv_envelope(project_id, deliverable_id),
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["deliverable_kind"] == "DV_RESULT"
+    assert body["deliverable"]["evidence"]["counts"]["passed"] == 1
+
+
+def test_dv_result_with_unfinished_test_is_422(client, headers) -> None:
+    project_id = uuid4()
+    deliverable_id = uuid4()
+
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "deliverable_kind": "DV_RESULT",
+            "deliverable_id": str(deliverable_id),
+            "project_id": str(project_id),
+            "receiver_user_id": str(RECEIVER_ID),
+            "deliverable": dv_envelope(
+                project_id, deliverable_id, status="PENDING"
+            ),
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 422

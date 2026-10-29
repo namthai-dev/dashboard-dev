@@ -14,6 +14,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -142,5 +143,33 @@ class DvRunArtifactModel(Base):
     sha256: Mapped[str] = mapped_column(String(64))
     object_key: Mapped[str] = mapped_column(String(512))
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class DvReleaseModel(Base):
+    __tablename__ = "dv_releases"
+    __table_args__ = (
+        CheckConstraint(
+            "length(bundle_sha256) = 64", name="ck_dv_releases_sha256"
+        ),
+        CheckConstraint("bundle_size_bytes > 0", name="ck_dv_releases_size"),
+        {"schema": "dv"},
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    run_id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True),
+        ForeignKey("dv.dv_runs.id", ondelete="CASCADE"),
+        unique=True,
+    )
+    evidence: Mapped[dict] = mapped_column(JSONB)
+    bundle_object_key: Mapped[str] = mapped_column(String(512), unique=True)
+    bundle_sha256: Mapped[str] = mapped_column(String(64))
+    bundle_size_bytes: Mapped[int] = mapped_column(BigInteger)
+    published_by_user_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
+    published_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
