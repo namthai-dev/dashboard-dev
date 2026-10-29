@@ -260,6 +260,21 @@ export function HandoffsPage() {
                                   : "QoR metrics"}
                               </span>
                             </span>
+                          ) : handoff.deliverable_kind === "DFT_RESULT" ? (
+                            <span className="table__stack">
+                              <span className="table__title">DFT results</span>
+                              <span className="table__meta">
+                                {handoff.deliverable.evidence?.summary?.coverage !=
+                                null
+                                  ? `${Math.round(
+                                      Number(
+                                        handoff.deliverable.evidence.summary
+                                          .coverage,
+                                      ) * 100,
+                                    )}% coverage`
+                                  : "Scan evidence"}
+                              </span>
+                            </span>
                           ) : (
                             <span className="table__meta">
                               Deliverable unavailable

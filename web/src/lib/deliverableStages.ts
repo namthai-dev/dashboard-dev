@@ -6,6 +6,7 @@ const NEXT_STAGE: Record<DeliverableKind, string> = {
   HDL_REVISION: "DV",
   DV_RESULT: "SYNTHESIS",
   SYNTHESIS_RESULT: "DFT",
+  DFT_RESULT: "STA",
 };
 
 export function nextStage(kind: DeliverableKind): string {

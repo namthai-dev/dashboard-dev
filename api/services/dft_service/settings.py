@@ -15,3 +15,7 @@ MINIO_SECURE = os.environ.get("MINIO_SECURE", "false").lower() == "true"
 DFT_MAX_ARTIFACT_BYTES = int(
     os.environ.get("DFT_MAX_ARTIFACT_BYTES", "52428800")
 )
+DFT_MAX_BUNDLE_BYTES = int(os.environ.get("DFT_MAX_BUNDLE_BYTES", "268435456"))
+DFT_MAX_UNCOMPRESSED_BYTES = int(
+    os.environ.get("DFT_MAX_UNCOMPRESSED_BYTES", "268435456")
+)

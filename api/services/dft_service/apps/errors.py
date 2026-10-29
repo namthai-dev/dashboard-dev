@@ -1,6 +1,8 @@
 from services.dft_service.domains.errors import (
     ArtifactNotFound,
     ArtifactTooLarge,
+    BundleIntegrityError,
+    DeliverableRejected,
     DftRunLocked,
     DftRunNotCancellable,
     DftRunNotFound,
@@ -8,12 +10,16 @@ from services.dft_service.domains.errors import (
     EmptyArtifact,
     InvalidArtifactKind,
     InvalidDftTransition,
+    RunNotPublishable,
     StorageFailure,
+    UnsafeArchive,
 )
 
 __all__ = [
     "ArtifactNotFound",
     "ArtifactTooLarge",
+    "BundleIntegrityError",
+    "DeliverableRejected",
     "DftRunLocked",
     "DftRunNotCancellable",
     "DftRunNotFound",
@@ -21,5 +27,7 @@ __all__ = [
     "EmptyArtifact",
     "InvalidArtifactKind",
     "InvalidDftTransition",
+    "RunNotPublishable",
     "StorageFailure",
+    "UnsafeArchive",
 ]

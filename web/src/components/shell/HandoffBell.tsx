@@ -102,7 +102,9 @@ export function HandoffBell() {
                             ? "DV results"
                             : handoff.deliverable_kind === "SYNTHESIS_RESULT"
                               ? "Synthesis results"
-                              : `HDL release ${handoff.deliverable_id.slice(0, 8)}`}
+                              : handoff.deliverable_kind === "DFT_RESULT"
+                                ? "DFT results"
+                                : `HDL release ${handoff.deliverable_id.slice(0, 8)}`}
                     </span>
                     <span className="bell__row-sender">
                       from {sender?.email ?? "a teammate"}

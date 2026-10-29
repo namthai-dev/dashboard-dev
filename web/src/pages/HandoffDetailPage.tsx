@@ -5,6 +5,7 @@ import { Banner } from "../components/Banner";
 import { NewHandoffDialog } from "../components/create/NewHandoffDialog";
 import { StartSynthesisDialog } from "../components/create/StartSynthesisDialog";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { DftResultEvidence } from "../components/DftResultEvidence";
 import { DvResultEvidence } from "../components/DvResultEvidence";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
@@ -18,6 +19,7 @@ import { useApiQuery } from "../hooks/useApiQuery";
 import { formatDate } from "../lib/format";
 import { nextStage } from "../lib/deliverableStages";
 import { createDvRun, prepareDvRun } from "../services/dv";
+import { createDftRun, prepareDftRun } from "../services/dft";
 import {
   acceptHandoff,
   cancelHandoff,
@@ -95,6 +97,7 @@ export function HandoffDetailPage() {
   const [pending, setPending] = useState(false);
   const [startingRun, setStartingRun] = useState(false);
   const [startingSynthesis, setStartingSynthesis] = useState(false);
+  const [startingDft, setStartingDft] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -266,6 +269,40 @@ export function HandoffDetailPage() {
     }
   }
 
+  async function handleStartDftRun() {
+    if (!data) {
+      return;
+    }
+
+    setActionError(null);
+    setStartingDft(true);
+    try {
+      const projectId =
+        data.handoff.project_id ?? data.revision?.project_id ?? null;
+      if (!projectId) {
+        setActionError("This handoff has no project to record evidence for.");
+        return;
+      }
+      const run = await createDftRun({
+        project_id: projectId,
+        handoff_id: data.handoff.id,
+        deliverable_id: data.handoff.deliverable_id,
+      });
+      try {
+        await prepareDftRun(run.id, data.handoff.deliverable);
+      } catch {
+        // The run page shows the failure and its message.
+      }
+      navigate(`/dft/runs/${run.id}`);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error ? cause.message : "Something went wrong",
+      );
+    } finally {
+      setStartingDft(false);
+    }
+  }
+
   useBreadcrumbs([
     { label: "Handoffs", to: "/handoffs" },
     ...(data?.project
@@ -331,6 +368,10 @@ export function HandoffDetailPage() {
     handoff.status === "ACCEPTED" &&
     handoff.deliverable_kind === "DV_RESULT" &&
     handoff.project_id !== null;
+  const canStartDft =
+    handoff.status === "ACCEPTED" &&
+    handoff.deliverable_kind === "SYNTHESIS_RESULT" &&
+    handoff.project_id !== null;
 
   const submitterEmail =
     users.get(handoff.submitter_user_id)?.email ?? "Unknown user";
@@ -365,6 +406,16 @@ export function HandoffDetailPage() {
                 onClick={() => setStartingSynthesis(true)}
               >
                 Start synthesis
+              </button>
+            )}
+            {canStartDft && (
+              <button
+                className="button button--primary button--small"
+                type="button"
+                onClick={handleStartDftRun}
+                disabled={startingDft}
+              >
+                {startingDft ? "Starting…" : "Start DFT run"}
               </button>
             )}
             {hasActions && (
@@ -467,6 +518,18 @@ export function HandoffDetailPage() {
                       : ""}
                   </span>
                 </>
+              ) : handoff.deliverable_kind === "DFT_RESULT" ? (
+                <>
+                  <span className="meta-list__mono">DFT results</span>{" "}
+                  <span>
+                    {handoff.deliverable.evidence?.summary?.coverage != null
+                      ? `${Math.round(
+                          Number(handoff.deliverable.evidence.summary.coverage) *
+                            100,
+                        )}% coverage`
+                      : ""}
+                  </span>
+                </>
               ) : handoff.deliverable_kind === "DV_RESULT" ? (
                 <>
                   <span className="meta-list__mono">DV results</span>{" "}
@@ -558,6 +621,11 @@ export function HandoffDetailPage() {
       {handoff.deliverable_kind === "SYNTHESIS_RESULT" &&
         handoff.deliverable.evidence && (
           <SynthesisResultEvidence evidence={handoff.deliverable.evidence} />
+        )}
+
+      {handoff.deliverable_kind === "DFT_RESULT" &&
+        handoff.deliverable.evidence && (
+          <DftResultEvidence evidence={handoff.deliverable.evidence} />
         )}
 
       <section aria-labelledby="handoff-timeline-title">

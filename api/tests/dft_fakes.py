@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from services.dft_service.domains.entities import (
     DftArtifact,
+    DftRelease,
     DftRun,
     RunStatus,
 )
@@ -19,6 +20,7 @@ class FakeDftRepository:
     def __init__(self) -> None:
         self.runs: dict[UUID, DftRun] = {}
         self.artifacts: dict[UUID, DftArtifact] = {}
+        self.releases: dict[UUID, DftRelease] = {}
         self._tick = 0
 
     def _now(self) -> datetime:
@@ -42,6 +44,9 @@ class FakeDftRepository:
             summary=summary,
             error_message=None,
             version=1,
+            bundle_key=None,
+            bundle_sha256=None,
+            bundle_size_bytes=None,
             created_by_user_id=uuid4(),
             created_at=now,
             updated_at=now,
@@ -67,6 +72,9 @@ class FakeDftRepository:
             summary=None,
             error_message=None,
             version=1,
+            bundle_key=None,
+            bundle_sha256=None,
+            bundle_size_bytes=None,
             created_by_user_id=created_by_user_id,
             created_at=now,
             updated_at=now,
@@ -150,16 +158,80 @@ class FakeDftRepository:
         return self.artifacts.get(artifact_id)
 
 
+    async def record_prepared(
+        self,
+        run_id: UUID,
+        bundle_key: str,
+        bundle_sha256: str,
+        bundle_size_bytes: int,
+    ) -> DftRun | None:
+        run = self.runs.get(run_id)
+        if run is None or not run.can_prepare:
+            return None
+        updated = replace(
+            run,
+            bundle_key=bundle_key,
+            bundle_sha256=bundle_sha256,
+            bundle_size_bytes=bundle_size_bytes,
+            version=run.version + 1,
+            updated_at=self._now(),
+        )
+        self.runs[run_id] = updated
+        return updated
+
+    async def get_release_for_run(self, run_id: UUID) -> DftRelease | None:
+        for release in self.releases.values():
+            if release.run_id == run_id:
+                return release
+        return None
+
+    async def get_release(self, release_id: UUID) -> DftRelease | None:
+        return self.releases.get(release_id)
+
+    async def add_release(
+        self,
+        release_id: UUID,
+        run_id: UUID,
+        evidence: dict,
+        bundle_object_key: str,
+        bundle_sha256: str,
+        bundle_size_bytes: int,
+        published_by_user_id: UUID,
+    ) -> DftRelease:
+        existing = await self.get_release_for_run(run_id)
+        if existing is not None:
+            return existing
+        release = DftRelease(
+            id=release_id,
+            run_id=run_id,
+            evidence=evidence,
+            bundle_object_key=bundle_object_key,
+            bundle_sha256=bundle_sha256,
+            bundle_size_bytes=bundle_size_bytes,
+            published_by_user_id=published_by_user_id,
+            published_at=self._now(),
+        )
+        self.releases[release_id] = release
+        return release
+
+
 class FakeDftStorage:
     """In-memory evidence storage implementing DftStorage."""
 
     def __init__(self) -> None:
         self.objects: dict[str, bytes] = {}
 
+    def seed_object(self, key: str, data: bytes) -> None:
+        self.objects[key] = data
+
     def put(self, key: str, data: BinaryIO, length: int, content_type: str) -> None:
         self.objects[key] = data.read()
 
     def open(self, key: str) -> BinaryIO:
+        if key not in self.objects:
+            from services.dft_service.domains.errors import BundleIntegrityError
+
+            raise BundleIntegrityError(f"Object {key} is unavailable")
         return io.BytesIO(self.objects[key])
 
     def remove(self, key: str) -> None:

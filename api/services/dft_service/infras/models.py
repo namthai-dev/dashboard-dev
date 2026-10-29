@@ -47,6 +47,11 @@ class DftRunModel(Base):
     summary: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
+    bundle_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    bundle_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    bundle_size_bytes: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True
+    )
     created_by_user_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -83,5 +88,35 @@ class DftArtifactModel(Base):
     object_key: Mapped[str] = mapped_column(String(512))
     uploaded_by_user_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class DftReleaseModel(Base):
+    __tablename__ = "run_releases"
+    __table_args__ = (
+        CheckConstraint(
+            "length(bundle_sha256) = 64", name="ck_dft_run_releases_sha256"
+        ),
+        CheckConstraint(
+            "bundle_size_bytes > 0", name="ck_dft_run_releases_size"
+        ),
+        {"schema": "dft"},
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    run_id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True),
+        ForeignKey("dft.runs.id", ondelete="CASCADE"),
+        unique=True,
+    )
+    evidence: Mapped[dict] = mapped_column(JSONB)
+    bundle_object_key: Mapped[str] = mapped_column(String(512), unique=True)
+    bundle_sha256: Mapped[str] = mapped_column(String(64))
+    bundle_size_bytes: Mapped[int] = mapped_column(BigInteger)
+    published_by_user_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
+    published_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

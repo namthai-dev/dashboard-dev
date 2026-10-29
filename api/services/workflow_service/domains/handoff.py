@@ -47,6 +47,7 @@ class DeliverableKind(StrEnum):
     HDL_REVISION = "HDL_REVISION"
     DV_RESULT = "DV_RESULT"
     SYNTHESIS_RESULT = "SYNTHESIS_RESULT"
+    DFT_RESULT = "DFT_RESULT"
 
 
 @dataclass(frozen=True)

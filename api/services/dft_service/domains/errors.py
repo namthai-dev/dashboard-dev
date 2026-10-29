@@ -36,3 +36,19 @@ class ArtifactNotFound(Exception):
 
 class StorageFailure(Exception):
     """Raised when object storage cannot complete an operation."""
+
+
+class DeliverableRejected(Exception):
+    """Raised when a deliverable envelope is malformed or mismatched."""
+
+
+class BundleIntegrityError(Exception):
+    """Raised when a bundle is missing, oversized, or fails its checksum."""
+
+
+class UnsafeArchive(Exception):
+    """Raised when an archive entry would escape the work directory."""
+
+
+class RunNotPublishable(Exception):
+    """Raised when a run lacks the evidence publishing requires."""
