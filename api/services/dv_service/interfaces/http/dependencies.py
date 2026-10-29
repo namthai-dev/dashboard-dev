@@ -6,10 +6,16 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.dv_service.apps.ports import DvRunRepository
+from services.dv_service.apps.ports import DvRunRepository, DvStorage
 from services.dv_service.infras.database import get_session
 from services.dv_service.infras.repository import SqlAlchemyDvRunRepository
-from services.dv_service.settings import AUTH_ALGORITHM, AUTH_SECRET_KEY
+from services.dv_service.infras.storage import get_dv_storage
+from services.dv_service.settings import (
+    AUTH_ALGORITHM,
+    AUTH_SECRET_KEY,
+    DV_MAX_BUNDLE_BYTES,
+    DV_MAX_UNCOMPRESSED_BYTES,
+)
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
@@ -22,6 +28,24 @@ def get_dv_run_repository(session: SessionDep) -> DvRunRepository:
 
 
 DvRunRepositoryDep = Annotated[DvRunRepository, Depends(get_dv_run_repository)]
+
+DvStorageDep = Annotated[DvStorage, Depends(get_dv_storage)]
+
+
+def get_max_bundle_bytes() -> int:
+    """Return the byte cap applied to a downloaded deliverable bundle."""
+    return DV_MAX_BUNDLE_BYTES
+
+
+MaxBundleBytesDep = Annotated[int, Depends(get_max_bundle_bytes)]
+
+
+def get_max_uncompressed_bytes() -> int:
+    """Return the byte cap applied to an extracted deliverable bundle."""
+    return DV_MAX_UNCOMPRESSED_BYTES
+
+
+MaxUncompressedBytesDep = Annotated[int, Depends(get_max_uncompressed_bytes)]
 
 
 def get_current_user_id(

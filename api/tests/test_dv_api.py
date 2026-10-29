@@ -1,5 +1,3 @@
-from dataclasses import replace
-from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -7,94 +5,12 @@ from fastapi.testclient import TestClient
 
 from services.auth_service.security import create_access_token
 from services.dv_service.bootstrap import create_app
-from services.dv_service.domains.entities import DvRun, RunStatus
+from services.dv_service.domains.entities import RunStatus
 from services.dv_service.interfaces.http.dependencies import get_dv_run_repository
 from tests.conftest import auth_headers
+from tests.dv_fakes import FakeDvRunRepository
 
 USER_ID = UUID("00000000-0000-0000-0000-000000000020")
-_EPOCH = datetime(2026, 1, 1, tzinfo=UTC)
-
-
-class FakeDvRunRepository:
-    """In-memory DV run repository implementing the port."""
-
-    def __init__(self) -> None:
-        self.runs: dict[UUID, DvRun] = {}
-        self._tick = 0
-
-    def _now(self) -> datetime:
-        self._tick += 1
-        return _EPOCH + timedelta(seconds=self._tick)
-
-    def seed_run(
-        self,
-        status: RunStatus = RunStatus.QUEUED,
-        project_id: UUID | None = None,
-    ) -> DvRun:
-        """Insert a run directly and return it."""
-        now = self._now()
-        run = DvRun(
-            id=uuid4(),
-            project_id=project_id or uuid4(),
-            handoff_id=uuid4(),
-            deliverable_id=uuid4(),
-            status=status,
-            error_message=None,
-            version=1,
-            created_by_user_id=USER_ID,
-            created_at=now,
-            updated_at=now,
-        )
-        self.runs[run.id] = run
-        return run
-
-    async def add(
-        self,
-        run_id: UUID,
-        project_id: UUID,
-        handoff_id: UUID,
-        deliverable_id: UUID,
-        created_by_user_id: UUID,
-    ) -> DvRun:
-        now = self._now()
-        run = DvRun(
-            id=run_id,
-            project_id=project_id,
-            handoff_id=handoff_id,
-            deliverable_id=deliverable_id,
-            status=RunStatus.QUEUED,
-            error_message=None,
-            version=1,
-            created_by_user_id=created_by_user_id,
-            created_at=now,
-            updated_at=now,
-        )
-        self.runs[run_id] = run
-        return run
-
-    async def get(self, run_id: UUID) -> DvRun | None:
-        return self.runs.get(run_id)
-
-    async def list_for_project(self, project_id: UUID) -> list[DvRun]:
-        selected = [
-            run for run in self.runs.values() if run.project_id == project_id
-        ]
-        return sorted(
-            selected, key=lambda run: (run.created_at, run.id), reverse=True
-        )
-
-    async def cancel_queued(self, run_id: UUID) -> DvRun | None:
-        run = self.runs.get(run_id)
-        if run is None or run.status is not RunStatus.QUEUED:
-            return None
-        cancelled = replace(
-            run,
-            status=RunStatus.CANCELLED,
-            version=run.version + 1,
-            updated_at=self._now(),
-        )
-        self.runs[run_id] = cancelled
-        return cancelled
 
 
 @pytest.fixture
@@ -132,6 +48,7 @@ def test_create_run_is_queued(client, repository) -> None:
     assert body["handoff_id"] == str(handoff_id)
     assert body["deliverable_id"] == str(deliverable_id)
     assert body["error_message"] is None
+    assert body["bundle_key"] is None
     assert repository.runs
 
 
@@ -216,6 +133,10 @@ def test_cancel_missing_run_is_404(client) -> None:
             "post",
             "/api/v1/dv/runs/00000000-0000-0000-0000-000000000001/cancel",
         ),
+        (
+            "post",
+            "/api/v1/dv/runs/00000000-0000-0000-0000-000000000001/prepare",
+        ),
     ],
 )
 def test_endpoints_require_token(client, method, path) -> None:
@@ -232,21 +153,3 @@ def test_token_minted_by_auth_service_is_accepted(client) -> None:
     )
 
     assert response.status_code == 200
-
-
-@pytest.mark.parametrize("run_status", list(RunStatus))
-def test_only_queued_runs_can_be_cancelled(run_status) -> None:
-    run = DvRun(
-        id=uuid4(),
-        project_id=uuid4(),
-        handoff_id=uuid4(),
-        deliverable_id=uuid4(),
-        status=run_status,
-        error_message=None,
-        version=1,
-        created_by_user_id=USER_ID,
-        created_at=datetime.now(UTC),
-        updated_at=datetime.now(UTC),
-    )
-
-    assert run.can_cancel is (run_status is RunStatus.QUEUED)

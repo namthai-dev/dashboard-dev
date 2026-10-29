@@ -4,7 +4,17 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
 
-from services.dv_service.apps.errors import DvRunNotCancellable, DvRunNotFound
+from services.dv_service.apps.errors import (
+    BundleIntegrityError,
+    DeliverableRejected,
+    DiscoveryFailed,
+    DvRunNotCancellable,
+    DvRunNotFound,
+    DvRunNotPreparable,
+)
+from services.dv_service.apps.prepare import (
+    prepare_run as prepare_run_use_case,
+)
 from services.dv_service.apps.runs import (
     cancel_run as cancel_run_use_case,
 )
@@ -20,10 +30,16 @@ from services.dv_service.apps.runs import (
 from services.dv_service.interfaces.http.dependencies import (
     CurrentUserId,
     DvRunRepositoryDep,
+    DvStorageDep,
+    MaxBundleBytesDep,
+    MaxUncompressedBytesDep,
 )
 from services.dv_service.interfaces.http.schemas import (
+    DvPrepareRequest,
+    DvPrepareResponse,
     DvRunCreate,
     DvRunResponse,
+    DvTestResponse,
 )
 
 router = APIRouter(prefix="/api/v1/dv", tags=["dv"])
@@ -34,7 +50,26 @@ _ERRORS: dict[type[Exception], tuple[int, str]] = {
         status.HTTP_409_CONFLICT,
         "Run cannot be cancelled",
     ),
+    DvRunNotPreparable: (
+        status.HTTP_409_CONFLICT,
+        "Run cannot be prepared",
+    ),
+    DeliverableRejected: (
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "Invalid deliverable envelope",
+    ),
+    BundleIntegrityError: (
+        status.HTTP_409_CONFLICT,
+        "Deliverable bundle rejected",
+    ),
+    DiscoveryFailed: (
+        status.HTTP_409_CONFLICT,
+        "No testcases discovered",
+    ),
 }
+
+
+_DETAILED_ERRORS = {BundleIntegrityError, DiscoveryFailed}
 
 
 @contextmanager
@@ -44,6 +79,8 @@ def _translate_errors() -> Iterator[None]:
         yield
     except tuple(_ERRORS) as error:
         status_code, detail = _ERRORS[type(error)]
+        if type(error) in _DETAILED_ERRORS:
+            detail = str(error)
         raise HTTPException(status_code=status_code, detail=detail) from error
 
 
@@ -99,3 +136,30 @@ async def cancel_run(
     with _translate_errors():
         run = await cancel_run_use_case(repository, run_id)
     return DvRunResponse.model_validate(run)
+
+
+@router.post("/runs/{run_id}/prepare", response_model=DvPrepareResponse)
+async def prepare_run(
+    run_id: UUID,
+    payload: DvPrepareRequest,
+    repository: DvRunRepositoryDep,
+    storage: DvStorageDep,
+    max_bundle_bytes: MaxBundleBytesDep,
+    max_uncompressed_bytes: MaxUncompressedBytesDep,
+    current_user_id: CurrentUserId,
+) -> DvPrepareResponse:
+    """Fetch a run's deliverable bundle and record its testcases; idempotent."""
+    with _translate_errors():
+        run, tests, compile_inputs = await prepare_run_use_case(
+            repository,
+            storage,
+            run_id,
+            payload.deliverable,
+            max_bundle_bytes,
+            max_uncompressed_bytes,
+        )
+    return DvPrepareResponse(
+        run=DvRunResponse.model_validate(run),
+        tests=[DvTestResponse.model_validate(test) for test in tests],
+        compile_inputs=compile_inputs,
+    )
