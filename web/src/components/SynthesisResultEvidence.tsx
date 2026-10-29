@@ -14,7 +14,10 @@ export function SynthesisResultEvidence({
   evidence,
 }: SynthesisResultEvidenceProps) {
   const artifacts = evidence.artifacts ?? [];
-  const metrics = evidence.metrics;
+  const metrics =
+    evidence.metrics && "cells" in evidence.metrics
+      ? evidence.metrics
+      : null;
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 

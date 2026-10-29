@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { Banner } from "../components/Banner";
 import { NewHandoffDialog } from "../components/create/NewHandoffDialog";
+import { StartStaDialog } from "../components/create/StartStaDialog";
 import { StartSynthesisDialog } from "../components/create/StartSynthesisDialog";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DftResultEvidence } from "../components/DftResultEvidence";
@@ -13,6 +14,7 @@ import { HandoffTimeline } from "../components/HandoffTimeline";
 import { LoadingState } from "../components/LoadingState";
 import { PageHeader } from "../components/PageHeader";
 import { ReleaseEvidence } from "../components/ReleaseEvidence";
+import { StaResultEvidence } from "../components/StaResultEvidence";
 import { StatusBadge } from "../components/StatusBadge";
 import { SynthesisResultEvidence } from "../components/SynthesisResultEvidence";
 import { useApiQuery } from "../hooks/useApiQuery";
@@ -98,6 +100,7 @@ export function HandoffDetailPage() {
   const [startingRun, setStartingRun] = useState(false);
   const [startingSynthesis, setStartingSynthesis] = useState(false);
   const [startingDft, setStartingDft] = useState(false);
+  const [startingSta, setStartingSta] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -372,6 +375,10 @@ export function HandoffDetailPage() {
     handoff.status === "ACCEPTED" &&
     handoff.deliverable_kind === "SYNTHESIS_RESULT" &&
     handoff.project_id !== null;
+  const canStartSta =
+    handoff.status === "ACCEPTED" &&
+    handoff.deliverable_kind === "DFT_RESULT" &&
+    handoff.project_id !== null;
 
   const submitterEmail =
     users.get(handoff.submitter_user_id)?.email ?? "Unknown user";
@@ -416,6 +423,15 @@ export function HandoffDetailPage() {
                 disabled={startingDft}
               >
                 {startingDft ? "Starting…" : "Start DFT run"}
+              </button>
+            )}
+            {canStartSta && (
+              <button
+                className="button button--primary button--small"
+                type="button"
+                onClick={() => setStartingSta(true)}
+              >
+                Start STA
               </button>
             )}
             {hasActions && (
@@ -513,7 +529,8 @@ export function HandoffDetailPage() {
                 <>
                   <span className="meta-list__mono">Synthesis results</span>{" "}
                   <span>
-                    {handoff.deliverable.evidence?.metrics
+                    {handoff.deliverable.evidence?.metrics &&
+                    "cells" in handoff.deliverable.evidence.metrics
                       ? `${handoff.deliverable.evidence.metrics.cells ?? "?"} cells`
                       : ""}
                   </span>
@@ -628,6 +645,11 @@ export function HandoffDetailPage() {
           <DftResultEvidence evidence={handoff.deliverable.evidence} />
         )}
 
+      {handoff.deliverable_kind === "STA_RESULT" &&
+        handoff.deliverable.evidence && (
+          <StaResultEvidence evidence={handoff.deliverable.evidence} />
+        )}
+
       <section aria-labelledby="handoff-timeline-title">
         <h2 className="section-title" id="handoff-timeline-title">
           Timeline
@@ -684,6 +706,15 @@ export function HandoffDetailPage() {
         onConfirm={handleCancel}
         onCancel={() => setCancelOpen(false)}
       />
+
+      {data && canStartSta && (
+        <StartStaDialog
+          handoff={handoff}
+          open={startingSta}
+          onOpenChange={setStartingSta}
+          onStarted={(runId) => navigate(`/sta/runs/${runId}`)}
+        />
+      )}
 
       {data && canStartSynthesis && (
         <StartSynthesisDialog

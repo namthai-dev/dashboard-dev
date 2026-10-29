@@ -8,6 +8,7 @@ from services.sta_service.apps.ports import ToolExecution
 from services.sta_service.domains.entities import (
     ArtifactKind,
     RunStatus,
+    StaRelease,
     StaRun,
     StaRunArtifact,
 )
@@ -25,6 +26,7 @@ class FakeStaRunRepository:
     def __init__(self) -> None:
         self.runs: dict[UUID, StaRun] = {}
         self.artifacts: dict[UUID, StaRunArtifact] = {}
+        self.releases: dict[UUID, StaRelease] = {}
         self._tick = 0
 
     def _now(self) -> datetime:
@@ -226,6 +228,42 @@ class FakeStaRunRepository:
 
     async def get_artifact(self, artifact_id: UUID) -> StaRunArtifact | None:
         return self.artifacts.get(artifact_id)
+
+
+    async def get_release_for_run(self, run_id: UUID) -> StaRelease | None:
+        for release in self.releases.values():
+            if release.run_id == run_id:
+                return release
+        return None
+
+    async def get_release(self, release_id: UUID) -> StaRelease | None:
+        return self.releases.get(release_id)
+
+    async def add_release(
+        self,
+        release_id: UUID,
+        run_id: UUID,
+        evidence: dict,
+        bundle_object_key: str,
+        bundle_sha256: str,
+        bundle_size_bytes: int,
+        published_by_user_id: UUID,
+    ) -> StaRelease:
+        existing = await self.get_release_for_run(run_id)
+        if existing is not None:
+            return existing
+        release = StaRelease(
+            id=release_id,
+            run_id=run_id,
+            evidence=evidence,
+            bundle_object_key=bundle_object_key,
+            bundle_sha256=bundle_sha256,
+            bundle_size_bytes=bundle_size_bytes,
+            published_by_user_id=published_by_user_id,
+            published_at=self._now(),
+        )
+        self.releases[release_id] = release
+        return release
 
 
 class FakeStaStorage:

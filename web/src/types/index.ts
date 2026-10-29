@@ -92,7 +92,8 @@ export type DeliverableKind =
   | "HDL_REVISION"
   | "DV_RESULT"
   | "SYNTHESIS_RESULT"
-  | "DFT_RESULT";
+  | "DFT_RESULT"
+  | "STA_RESULT";
 
 export interface DeliverableEvidenceJob {
   job_type: JobType;
@@ -130,13 +131,21 @@ export interface DeliverableEvidence {
     handoff_id: string;
     upstream_deliverable_id: string;
     bundle_sha256: string;
+    corner?: string;
   };
   counts?: { total: number; passed: number; failed: number };
-  metrics?: SynthesisMetrics;
+  metrics?: SynthesisMetrics | StaMetrics;
   summary?: DftSummary;
   tests?: DvEvidenceTest[];
   jobs?: DeliverableEvidenceJob[];
   artifacts?: DeliverableEvidenceArtifact[];
+}
+
+export interface StaMetrics {
+  wns: number | null;
+  tns: number | null;
+  violating_paths: number | null;
+  clock_period: number | null;
 }
 
 export interface DftSummary {
@@ -600,4 +609,47 @@ export interface Waveform {
   end_time: number;
   truncated: boolean;
   signals: WaveformSignal[];
+}
+
+export type StaRunStatus = JobStatus;
+export type StaArtifactKind = "LOG" | "REPORT" | "SCRIPT";
+
+export interface StaRun {
+  id: string;
+  project_id: string;
+  handoff_id: string;
+  deliverable_id: string;
+  netlist_artifact_id: string | null;
+  constraints_artifact_id: string | null;
+  corner: string;
+  status: StaRunStatus;
+  metrics: StaMetrics | null;
+  error_message: string | null;
+  version: number;
+  bundle_key: string | null;
+  bundle_sha256: string | null;
+  bundle_size_bytes: number | null;
+  created_by_user_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StaArtifact {
+  id: string;
+  run_id: string;
+  kind: StaArtifactKind;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+  sha256: string;
+  created_at: string;
+}
+
+export interface CreateStaRunInput {
+  project_id: string;
+  handoff_id: string;
+  deliverable_id: string;
+  corner: string;
+  netlist_artifact_id?: string | null;
+  constraints_artifact_id?: string | null;
 }

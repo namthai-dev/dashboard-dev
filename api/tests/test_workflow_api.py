@@ -1064,3 +1064,80 @@ def test_dft_result_without_summary_is_422(client, headers) -> None:
     )
 
     assert response.status_code == 422
+
+
+def sta_envelope(
+    project_id: UUID,
+    deliverable_id: UUID,
+    *,
+    metrics: dict | None = None,
+) -> dict:
+    """Build a structurally valid STA_RESULT envelope."""
+    return {
+        "contract_version": 1,
+        "deliverable_kind": "STA_RESULT",
+        "deliverable_id": str(deliverable_id),
+        "project_id": str(project_id),
+        "produced_by_stage": "STA",
+        "produced_by_service": "sta_service",
+        "source_revision_id": str(uuid4()),
+        "evidence": {
+            "policy": {"required_run_status": "SUCCEEDED"},
+            "run": {"run_id": str(uuid4()), "corner": "tt_025C_1v80"},
+            "metrics": metrics
+            if metrics is not None
+            else {"wns": -0.52, "tns": -0.52, "violating_paths": 1},
+            "artifacts": [],
+        },
+        "bundle": {
+            "object_key": f"deliverables/{deliverable_id}/bundle.zip",
+            "sha256": "e" * 64,
+            "size_bytes": 2048,
+            "content_type": "application/zip",
+        },
+        "created_by_user_id": str(SUBMITTER_ID),
+        "created_at": "2026-10-29T12:00:00Z",
+    }
+
+
+def test_create_sta_result_handoff_keeps_metrics(client, headers) -> None:
+    project_id = uuid4()
+    deliverable_id = uuid4()
+
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "deliverable_kind": "STA_RESULT",
+            "deliverable_id": str(deliverable_id),
+            "project_id": str(project_id),
+            "stage": "PNR",
+            "receiver_user_id": str(RECEIVER_ID),
+            "deliverable": sta_envelope(project_id, deliverable_id),
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 201
+    assert response.json()["deliverable"]["evidence"]["metrics"]["wns"] == -0.52
+
+
+def test_sta_result_without_metrics_is_422(client, headers) -> None:
+    project_id = uuid4()
+    deliverable_id = uuid4()
+    payload = sta_envelope(project_id, deliverable_id)
+    payload["evidence"]["metrics"] = []
+
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "deliverable_kind": "STA_RESULT",
+            "deliverable_id": str(deliverable_id),
+            "project_id": str(project_id),
+            "stage": "PNR",
+            "receiver_user_id": str(RECEIVER_ID),
+            "deliverable": payload,
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 422
