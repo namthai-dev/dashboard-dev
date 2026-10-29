@@ -227,6 +227,11 @@ log, and any artifacts. Logs and artifacts stream through
 `/api/v1/job-artifacts/{artifact_id}/download`; VCD artifacts can be parsed into signals
 and value changes on `/api/v1/job-artifacts/{artifact_id}/waveform`.
 
+The workspace editor runs Compile, Simulate, and Synthesize from its **Run** menu.
+Before queueing, it saves every dirty tab and reuses the latest revision when every
+path, content hash, and top module already matches; otherwise it snapshots a new
+revision. Results open in the workspace console, including waveforms and schematics.
+
 ### Toolchain adapters
 
 The worker builds a `Toolchain` from four pluggable adapters in

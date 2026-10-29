@@ -3,10 +3,11 @@ import { useEffect } from "react";
 import { Link } from "react-router-dom";
 
 import { ErrorState } from "../ErrorState";
+import { JobLogs, JobSchematic, JobWaveforms } from "../JobOutput";
 import { LoadingState } from "../LoadingState";
 import { StatusBadge } from "../StatusBadge";
 import { useApiQuery } from "../../hooks/useApiQuery";
-import { downloadArtifact, getJob } from "../../services/jobs";
+import { getJob } from "../../services/jobs";
 
 const POLL_INTERVAL_MS = 2000;
 
@@ -36,19 +37,9 @@ export function WorkspaceJobPanel({ jobId, onClose }: WorkspaceJobPanelProps) {
     return () => window.clearInterval(timer);
   }, [active, reload]);
 
-  const logArtifacts =
-    job?.artifacts.filter((artifact) => artifact.kind === "LOG") ?? [];
-  const logIds = logArtifacts.map((artifact) => artifact.id).join(",");
-
-  const logQuery = useApiQuery(
-    async () =>
-      Promise.all(
-        logArtifacts.map(async (artifact) => ({
-          artifact,
-          content: await (await downloadArtifact(artifact.id)).text(),
-        })),
-      ),
-    [logIds],
+  const hasVcd = job?.artifacts.some((artifact) => artifact.kind === "VCD");
+  const hasSchematic = job?.artifacts.some(
+    (artifact) => artifact.kind === "SCHEMATIC",
   );
 
   return (
@@ -82,14 +73,21 @@ export function WorkspaceJobPanel({ jobId, onClose }: WorkspaceJobPanelProps) {
           <ErrorState message={jobQuery.error.message} onRetry={reload} />
         )}
         {job?.command && <pre className="console__command">$ {job.command}</pre>}
-        {logQuery.loading && <LoadingState label="Loading logs…" />}
-        {logQuery.data?.map(({ artifact, content }) => (
-          <pre className="console__log" key={artifact.id}>
-            {content}
-          </pre>
-        ))}
-        {job && logArtifacts.length === 0 && !active && (
-          <p className="console__empty">This job produced no log output.</p>
+        {job && active && (
+          <p className="console__empty">Job {job.status.toLowerCase()}…</p>
+        )}
+        {job && !active && <JobLogs artifacts={job.artifacts} />}
+        {job && !active && hasVcd && (
+          <section className="console__results">
+            <h3 className="console__title">Waveforms</h3>
+            <JobWaveforms artifacts={job.artifacts} />
+          </section>
+        )}
+        {job && !active && hasSchematic && (
+          <section className="console__results">
+            <h3 className="console__title">Schematic</h3>
+            <JobSchematic artifacts={job.artifacts} />
+          </section>
         )}
       </div>
     </section>

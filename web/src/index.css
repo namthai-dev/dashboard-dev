@@ -2944,6 +2944,10 @@ html {
   color: var(--muted);
 }
 
+.console__results {
+  margin-top: 0.9rem;
+}
+
 /* Status bar */
 
 .status-bar {
