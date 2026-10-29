@@ -27,6 +27,7 @@ SERVICES = (
     "synthesis_service",
     "dft_service",
     "sta_service",
+    "pnr_service",
 )
 
 
