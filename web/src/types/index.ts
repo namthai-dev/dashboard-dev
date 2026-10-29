@@ -706,3 +706,36 @@ export interface CreatePnrRunInput {
   handoff_id: string;
   deliverable_id: string;
 }
+
+export type ChecklistStatus = "OPEN" | "READY" | "APPROVED" | "REJECTED";
+export type SignoffItemState = "PENDING" | "PASS" | "FAIL" | "WAIVED";
+
+export interface SignoffItem {
+  id: string;
+  checklist_id: string;
+  key: string;
+  label: string;
+  state: SignoffItemState;
+  evidence: Record<string, unknown> | null;
+  comment: string | null;
+  updated_by_user_id: string;
+  updated_at: string;
+}
+
+export interface SignoffChecklist {
+  id: string;
+  project_id: string;
+  status: ChecklistStatus;
+  evidence: Partial<DeliverableEnvelope> | null;
+  version: number;
+  created_by_user_id: string;
+  created_at: string;
+  updated_at: string;
+  items: SignoffItem[];
+}
+
+export interface UpdateSignoffItemInput {
+  state: SignoffItemState;
+  evidence?: Record<string, unknown> | null;
+  comment?: string | null;
+}

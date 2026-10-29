@@ -1,4 +1,5 @@
 import type {
+  ChecklistStatus,
   DvTestStatus,
   FlowStageStatus,
   HandoffStatus,
@@ -13,7 +14,9 @@ type Status =
   | HandoffStatus
   | JobStatus
   | DvTestStatus
-  | FlowStageStatus;
+  | FlowStageStatus
+  | ChecklistStatus
+  | "WAIVED";
 
 const LABELS: Record<Status, string> = {
   ACTIVE: "Active",
@@ -35,6 +38,9 @@ const LABELS: Record<Status, string> = {
   NOT_STARTED: "Not started",
   IN_PROGRESS: "In progress",
   BLOCKED: "Blocked",
+  READY: "Ready",
+  APPROVED: "Approved",
+  WAIVED: "Waived",
 };
 
 export function StatusBadge({ status }: { status: Status }) {
