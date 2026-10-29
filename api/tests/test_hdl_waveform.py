@@ -70,6 +70,25 @@ $enddefinitions $end
         parse_vcd(vcd, max_signals=10, max_changes=100)
 
 
+def test_dumpall_before_first_timestamp_uses_time_zero():
+    vcd = b"""$timescale 1ps $end
+$scope module tb $end
+$var wire 1 ! clk $end
+$var parameter 32 " WIDTH $end
+$upscope $end
+$enddefinitions $end
+$dumpall
+b100 "
+1!
+$end
+#5
+0!
+"""
+    waveform = parse_vcd(vcd, max_signals=10, max_changes=100)
+    (clk,) = waveform.signals
+    assert clk.changes == [(0, "1"), (5, "0")]
+
+
 def test_malformed_vector_value_raises():
     vcd = b"""$scope module tb $end
 $var reg 4 # data $end

@@ -155,6 +155,11 @@ def parse_vcd(
             elif token == "$enddefinitions":
                 saw_enddefinitions = True
                 _skip_until_end(tokens)
+            elif token in _DUMP_COMMANDS:
+                # Icarus emits $dumpall values before the first #0; they belong
+                # to time zero.
+                if current_time is None:
+                    current_time = 0
             elif token in _METADATA_COMMANDS or (
                 token not in _DUMP_COMMANDS and token != "$end"
             ):
