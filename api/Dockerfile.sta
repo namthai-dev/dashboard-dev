@@ -1,0 +1,60 @@
+# Signoff-stage toolchain: OpenSTA and the Sky130 HD standard-cell library.
+#
+# Pinned artifacts (do not replace with `latest`):
+#   OpenSTA v2.2.0 tarball
+#     https://codeload.github.com/The-OpenROAD-Project/OpenSTA/tar.gz/refs/tags/v2.2.0
+#     sha256 1613d87ecc947469a7d7cab65da9dd8c392cc94fc8019153c9d125c1591217b9
+#   Sky130 HD typ/25C/1.80V Liberty
+#     OpenROAD-flow-scripts commit 7bf5a814e47c54ec6c64692b464d398184d99891
+#     sha256 ec0e1067a35c8bf20b11e58d1e8ac53326067e4dac84a125cc1b917a3518d0d9
+#
+# This image is built only for signoff workers. It is never used by the API or
+# web images.
+FROM ubuntu:24.04
+
+ARG OPENSTA_VERSION=v2.2.0
+ARG OPENSTA_SHA256=1613d87ecc947469a7d7cab65da9dd8c392cc94fc8019153c9d125c1591217b9
+ARG SKY130_ORFS_COMMIT=7bf5a814e47c54ec6c64692b464d398184d99891
+ARG SKY130_LIB_SHA256=ec0e1067a35c8bf20b11e58d1e8ac53326067e4dac84a125cc1b917a3518d0d9
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        build-essential \
+        cmake \
+        bison \
+        flex \
+        swig \
+        tcl-dev \
+        libeigen3-dev \
+        zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL -o /tmp/opensta.tar.gz \
+        "https://codeload.github.com/The-OpenROAD-Project/OpenSTA/tar.gz/refs/tags/${OPENSTA_VERSION}" \
+    && echo "${OPENSTA_SHA256}  /tmp/opensta.tar.gz" | sha256sum -c - \
+    && mkdir -p /opt/opensta \
+    && tar -xzf /tmp/opensta.tar.gz -C /opt/opensta --strip-components=1 \
+    && rm /tmp/opensta.tar.gz \
+    && cmake -S /opt/opensta -B /opt/opensta/build \
+        -DCMAKE_BUILD_TYPE=Release \
+    && cmake --build /opt/opensta/build -j"$(nproc)" \
+    && ln -s /opt/opensta/build/sta /usr/local/bin/sta
+
+RUN mkdir -p /opt/pdk/sky130 \
+    && curl -fsSL -o /opt/pdk/sky130/sky130_fd_sc_hd__tt_025C_1v80.lib \
+        "https://raw.githubusercontent.com/The-OpenROAD-Project/OpenROAD-flow-scripts/${SKY130_ORFS_COMMIT}/flow/platforms/sky130hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib" \
+    && echo "${SKY130_LIB_SHA256}  /opt/pdk/sky130/sky130_fd_sc_hd__tt_025C_1v80.lib" | sha256sum -c -
+
+COPY scripts/sta_smoke_test.sh /usr/local/bin/sta-smoke-test
+RUN chmod 0755 /usr/local/bin/sta-smoke-test
+
+RUN useradd --create-home --uid 10001 appuser
+USER appuser
+
+ENV PDK_ROOT=/opt/pdk
+
+CMD ["sta-smoke-test"]

@@ -38,8 +38,34 @@ make status  # show container status
 make down    # stop the stack
 ```
 
-Compose runs the frontend, the API (hosting every service's routes), a `worker`
-container that executes HDL jobs, PostgreSQL, Redis, MinIO, and RabbitMQ.
+Compose runs the frontend, the API (hosting every service's routes), HDL, DV,
+and synthesis worker containers, PostgreSQL, Redis, MinIO, and RabbitMQ. The
+signoff toolchain image is defined but its `sta-worker` service is behind the
+`signoff` Compose profile so it does not start with the default stack.
+
+### Signoff toolchain image
+
+`api/Dockerfile.sta` builds a worker image for the signoff stages. It is not
+used by the API or web builds.
+
+- **OpenSTA** v2.2.0, built from
+  `https://codeload.github.com/The-OpenROAD-Project/OpenSTA/tar.gz/refs/tags/v2.2.0`
+  (sha256 `1613d87ecc947469a7d7cab65da9dd8c392cc94fc8019153c9d125c1591217b9`).
+  OpenSTA is licensed GPL-3.0.
+- **Sky130 HD Liberty** `sky130_fd_sc_hd__tt_025C_1v80.lib`, taken from
+  OpenROAD-flow-scripts commit `7bf5a814e47c54ec6c64692b464d398184d99891`
+  (sha256 `ec0e1067a35c8bf20b11e58d1e8ac53326067e4dac84a125cc1b917a3518d0d9`).
+  The SkyWater PDK is licensed Apache-2.0; the file is redistributed here from
+  the OpenROAD flow-scripts mirror.
+
+Rebuild and smoke-test the toolchain with:
+
+```bash
+make sta-image   # docker build -t asic-sta -f api/Dockerfile.sta api
+make sta-smoke   # runs sta-smoke-test: a tiny Sky130 netlist and timing report
+```
+
+The image compiles OpenSTA from source, so a clean build takes several minutes.
 
 ## Developer commands
 
