@@ -5,7 +5,7 @@ import { ApiError } from "../../services/http";
 import { createHandoff } from "../../services/handoffs";
 import { lookupUserByEmail } from "../../services/users";
 import { useAuth } from "../../stores/auth";
-import type { User } from "../../types";
+import type { DeliverableEnvelope, DeliverableKind, User } from "../../types";
 import { CreateDialog } from "./CreateDialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
@@ -14,7 +14,10 @@ import { Textarea } from "../ui/textarea";
 type LookupState = "idle" | "loading" | "found" | "missing" | "error";
 
 interface NewHandoffDialogProps {
-  revisionId: string;
+  deliverableKind: DeliverableKind;
+  deliverableId: string;
+  projectId: string;
+  deliverable: Partial<DeliverableEnvelope>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: (handoffId: string) => void;
@@ -27,7 +30,10 @@ interface NewHandoffDialogProps {
  * users endpoint.
  */
 export function NewHandoffDialog({
-  revisionId,
+  deliverableKind,
+  deliverableId,
+  projectId,
+  deliverable,
   open,
   onOpenChange,
   onCreated,
@@ -42,7 +48,15 @@ export function NewHandoffDialog({
   const { run, pending } = useMutation((input: {
     receiver_user_id: string;
     note: string | null;
-  }) => createHandoff({ revision_id: revisionId, ...input }));
+  }) =>
+    createHandoff({
+      deliverable_kind: deliverableKind,
+      deliverable_id: deliverableId,
+      project_id: projectId,
+      deliverable,
+      ...input,
+    }),
+  );
 
   useEffect(() => {
     const trimmed = email.trim();
@@ -131,7 +145,11 @@ export function NewHandoffDialog({
         onOpenChange(next);
       }}
       title="Create handoff"
-      description="Sends this sealed revision to another engineer for review."
+      description={
+        deliverableKind === "HDL_REVISION"
+          ? "Sends this published HDL release to another engineer for review."
+          : "Sends this sealed revision to another engineer for review."
+      }
       submitLabel="Create handoff"
       pendingLabel="Creating…"
       pending={pending}

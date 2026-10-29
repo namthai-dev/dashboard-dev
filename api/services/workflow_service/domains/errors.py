@@ -20,3 +20,22 @@ class SelfHandoff(Exception):
 
 class CommentRequired(Exception):
     """Raised when a transition requires a non-empty comment."""
+
+
+class InvalidDeliverable(Exception):
+    """Raised when a deliverable envelope is structurally malformed.
+
+    ``problems`` names the missing or invalid parts so the caller can report them.
+    """
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__(", ".join(problems))
+        self.problems = problems
+
+
+class IncompleteDeliverable(Exception):
+    """Raised when a stored envelope is incomplete for submission or acceptance."""
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__(", ".join(problems))
+        self.problems = problems

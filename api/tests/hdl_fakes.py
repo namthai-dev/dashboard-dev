@@ -38,6 +38,7 @@ from services.hdl_service.domains.entities import (
     RevisionSummary,
     Workspace,
     WorkspaceDetail,
+    WorkspaceRelease,
 )
 from services.hdl_service.domains.paths import language_for_path
 
@@ -59,6 +60,7 @@ class FakeHdlRepository:
         self.revisions: dict[UUID, RevisionDetail] = {}
         self.jobs: dict[UUID, Job] = {}
         self.artifacts: dict[UUID, JobArtifact] = {}
+        self.releases: dict[UUID, WorkspaceRelease] = {}
         self.max_workspace_bytes = max_workspace_bytes
         self.update_file_error: Exception | None = None
         self._tick = 0
@@ -756,6 +758,50 @@ class FakeHdlRepository:
             ),
             key=lambda artifact: (artifact.created_at, artifact.id),
         )
+
+    async def get_release_for_revision(
+        self, workspace_id: UUID, revision_id: UUID
+    ) -> WorkspaceRelease | None:
+        for release in self.releases.values():
+            if (
+                release.workspace_id == workspace_id
+                and release.revision_id == revision_id
+            ):
+                return release
+        return None
+
+    async def get_release(self, release_id: UUID) -> WorkspaceRelease | None:
+        return self.releases.get(release_id)
+
+    async def add_release(
+        self,
+        release_id: UUID,
+        workspace_id: UUID,
+        revision_id: UUID,
+        policy: dict,
+        evidence: dict,
+        bundle_object_key: str,
+        bundle_sha256: str,
+        bundle_size_bytes: int,
+        published_by_user_id: UUID,
+    ) -> WorkspaceRelease:
+        existing = await self.get_release_for_revision(workspace_id, revision_id)
+        if existing is not None:
+            return existing
+        release = WorkspaceRelease(
+            id=release_id,
+            workspace_id=workspace_id,
+            revision_id=revision_id,
+            policy=policy,
+            evidence=evidence,
+            bundle_object_key=bundle_object_key,
+            bundle_sha256=bundle_sha256,
+            bundle_size_bytes=bundle_size_bytes,
+            published_by_user_id=published_by_user_id,
+            published_at=self._now(),
+        )
+        self.releases[release_id] = release
+        return release
 
 
 class FakeJobQueue:

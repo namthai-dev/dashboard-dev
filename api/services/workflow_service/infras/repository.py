@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.workflow_service.domains.handoff import (
+    DeliverableKind,
     Handoff,
     HandoffEvent,
     HandoffEventType,
@@ -18,7 +19,10 @@ from services.workflow_service.infras.models import HandoffEventModel, HandoffMo
 def _to_domain(model: HandoffModel) -> Handoff:
     return Handoff(
         id=model.id,
-        revision_id=model.revision_id,
+        deliverable_kind=DeliverableKind(model.deliverable_kind),
+        deliverable_id=model.deliverable_id,
+        project_id=model.project_id,
+        deliverable=model.deliverable,
         submitter_user_id=model.submitter_user_id,
         receiver_user_id=model.receiver_user_id,
         status=HandoffStatus(model.status),
@@ -57,7 +61,10 @@ class SqlAlchemyHandoffRepository:
         self._session.add(
             HandoffModel(
                 id=handoff.id,
-                revision_id=handoff.revision_id,
+                deliverable_kind=handoff.deliverable_kind.value,
+                deliverable_id=handoff.deliverable_id,
+                project_id=handoff.project_id,
+                deliverable=handoff.deliverable,
                 submitter_user_id=handoff.submitter_user_id,
                 receiver_user_id=handoff.receiver_user_id,
                 status=handoff.status.value,
@@ -124,7 +131,7 @@ class SqlAlchemyHandoffRepository:
         if status is not None:
             statement = statement.where(HandoffModel.status == status.value)
         if revision_id is not None:
-            statement = statement.where(HandoffModel.revision_id == revision_id)
+            statement = statement.where(HandoffModel.deliverable_id == revision_id)
 
         models = await self._session.scalars(
             statement.order_by(

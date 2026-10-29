@@ -10,6 +10,8 @@ from services.workflow_service.apps.errors import (
     HandoffActorNotAllowed,
     HandoffForbidden,
     HandoffNotFound,
+    IncompleteDeliverable,
+    InvalidDeliverable,
     InvalidHandoffTransition,
     SelfHandoff,
 )
@@ -69,6 +71,14 @@ _ERRORS: dict[type[Exception], tuple[int, str]] = {
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         "A comment is required",
     ),
+    InvalidDeliverable: (
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "Invalid deliverable envelope",
+    ),
+    IncompleteDeliverable: (
+        status.HTTP_409_CONFLICT,
+        "Deliverable evidence is incomplete",
+    ),
 }
 
 
@@ -107,7 +117,10 @@ async def create_handoff(
     with _translate_errors():
         handoff, events = await create_handoff_use_case(
             repository,
-            payload.revision_id,
+            payload.deliverable_kind,
+            payload.deliverable_id,
+            payload.project_id,
+            payload.deliverable,
             payload.receiver_user_id,
             payload.note,
             current_user_id,

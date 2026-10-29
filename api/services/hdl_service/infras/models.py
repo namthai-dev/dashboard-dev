@@ -220,3 +220,43 @@ class JobArtifactModel(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class WorkspaceReleaseModel(Base):
+    __tablename__ = "workspace_releases"
+    __table_args__ = (
+        CheckConstraint(
+            "length(bundle_sha256) = 64", name="ck_hdl_workspace_releases_sha256"
+        ),
+        CheckConstraint(
+            "bundle_size_bytes > 0", name="ck_hdl_workspace_releases_size"
+        ),
+        Index(
+            "ix_hdl_workspace_releases_workspace_published",
+            "workspace_id",
+            text("published_at DESC"),
+        ),
+        {"schema": "hdl"},
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    workspace_id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True),
+        ForeignKey("hdl.workspaces.id", ondelete="CASCADE"),
+    )
+    revision_id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True),
+        ForeignKey("hdl.workspace_revisions.id", ondelete="CASCADE"),
+        unique=True,
+    )
+    policy: Mapped[dict] = mapped_column(JSONB)
+    evidence: Mapped[dict] = mapped_column(JSONB)
+    bundle_object_key: Mapped[str] = mapped_column(String(512), unique=True)
+    bundle_sha256: Mapped[str] = mapped_column(String(64))
+    bundle_size_bytes: Mapped[int] = mapped_column(BigInteger)
+    published_by_user_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
+    published_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

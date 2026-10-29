@@ -50,6 +50,22 @@ class RevisionNotFound(Exception):
     """Raised when a workspace revision does not exist."""
 
 
+class ReleaseNotFound(Exception):
+    """Raised when a revision has no published release."""
+
+
+class MissingEvidence(Exception):
+    """Raised when a revision lacks the evidence a release requires."""
+
+    def __init__(self, missing: list[str]) -> None:
+        super().__init__(", ".join(missing))
+        self.missing = missing
+
+
+class BundleTooLarge(Exception):
+    """Raised when a deliverable bundle exceeds the configured byte cap."""
+
+
 class RevisionSourceMissing(Exception):
     """Raised when a revision manifest references unavailable content."""
 

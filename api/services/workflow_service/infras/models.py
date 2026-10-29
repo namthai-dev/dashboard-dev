@@ -14,11 +14,13 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 _STATUS_VALUES = "'DRAFT', 'SUBMITTED', 'ACCEPTED', 'REJECTED', 'CANCELLED'"
 _EVENT_TYPES = "'CREATED', 'SUBMITTED', 'ACCEPTED', 'REJECTED', 'CANCELLED'"
+_DELIVERABLE_KINDS = "'RTL_REVISION', 'HDL_REVISION'"
 
 
 class Base(DeclarativeBase):
@@ -37,6 +39,10 @@ class HandoffModel(Base):
             name="ck_workflow_handoffs_distinct_parties",
         ),
         CheckConstraint("version >= 1", name="ck_workflow_handoffs_version"),
+        CheckConstraint(
+            f"deliverable_kind IN ({_DELIVERABLE_KINDS})",
+            name="ck_workflow_handoffs_deliverable_kind",
+        ),
         Index(
             "ix_workflow_handoffs_receiver_created",
             "receiver_user_id",
@@ -47,10 +53,11 @@ class HandoffModel(Base):
             "submitter_user_id",
             desc("created_at"),
         ),
-        Index("ix_workflow_handoffs_revision", "revision_id"),
+        Index("ix_workflow_handoffs_deliverable", "deliverable_id"),
+        Index("ix_workflow_handoffs_kind", "deliverable_kind"),
         Index(
             "uq_workflow_handoffs_active_submission",
-            "revision_id",
+            "deliverable_id",
             "receiver_user_id",
             unique=True,
             postgresql_where=text("status = 'SUBMITTED'"),
@@ -61,7 +68,16 @@ class HandoffModel(Base):
     id: Mapped[UUID] = mapped_column(
         PostgresUUID(as_uuid=True), primary_key=True, default=uuid4
     )
-    revision_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
+    deliverable_kind: Mapped[str] = mapped_column(
+        String(32), server_default=text("'RTL_REVISION'")
+    )
+    deliverable_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
+    project_id: Mapped[UUID | None] = mapped_column(
+        PostgresUUID(as_uuid=True), nullable=True
+    )
+    deliverable: Mapped[dict] = mapped_column(
+        JSONB, server_default=text("'{}'::jsonb")
+    )
     submitter_user_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
     receiver_user_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
     status: Mapped[str] = mapped_column(String(16), server_default=text("'DRAFT'"))

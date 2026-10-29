@@ -32,12 +32,14 @@ from services.hdl_service.domains.entities import (
     RevisionSummary,
     Workspace,
     WorkspaceDetail,
+    WorkspaceRelease,
 )
 from services.hdl_service.infras.models import (
     FileModel,
     JobArtifactModel,
     JobModel,
     WorkspaceModel,
+    WorkspaceReleaseModel,
     WorkspaceRevisionModel,
 )
 
@@ -177,6 +179,21 @@ def _artifact(model: JobArtifactModel) -> JobArtifact:
         sha256=model.sha256,
         object_key=model.object_key,
         created_at=model.created_at,
+    )
+
+
+def _release(model: WorkspaceReleaseModel) -> WorkspaceRelease:
+    return WorkspaceRelease(
+        id=model.id,
+        workspace_id=model.workspace_id,
+        revision_id=model.revision_id,
+        policy=model.policy,
+        evidence=model.evidence,
+        bundle_object_key=model.bundle_object_key,
+        bundle_sha256=model.bundle_sha256,
+        bundle_size_bytes=model.bundle_size_bytes,
+        published_by_user_id=model.published_by_user_id,
+        published_at=model.published_at,
     )
 
 
@@ -792,3 +809,56 @@ class SqlAlchemyHdlRepository:
             .order_by(JobArtifactModel.created_at, JobArtifactModel.id)
         )
         return [_artifact(model) for model in models]
+
+    async def get_release_for_revision(
+        self, workspace_id: UUID, revision_id: UUID
+    ) -> WorkspaceRelease | None:
+        model = await self._session.scalar(
+            select(WorkspaceReleaseModel).where(
+                WorkspaceReleaseModel.workspace_id == workspace_id,
+                WorkspaceReleaseModel.revision_id == revision_id,
+            )
+        )
+        return _release(model) if model is not None else None
+
+    async def get_release(self, release_id: UUID) -> WorkspaceRelease | None:
+        model = await self._session.get(WorkspaceReleaseModel, release_id)
+        return _release(model) if model is not None else None
+
+    async def add_release(
+        self,
+        release_id: UUID,
+        workspace_id: UUID,
+        revision_id: UUID,
+        policy: dict,
+        evidence: dict,
+        bundle_object_key: str,
+        bundle_sha256: str,
+        bundle_size_bytes: int,
+        published_by_user_id: UUID,
+    ) -> WorkspaceRelease:
+        model = WorkspaceReleaseModel(
+            id=release_id,
+            workspace_id=workspace_id,
+            revision_id=revision_id,
+            policy=policy,
+            evidence=evidence,
+            bundle_object_key=bundle_object_key,
+            bundle_sha256=bundle_sha256,
+            bundle_size_bytes=bundle_size_bytes,
+            published_by_user_id=published_by_user_id,
+        )
+        self._session.add(model)
+
+        try:
+            await self._session.commit()
+        except IntegrityError:
+            # A concurrent publish won the race; return its release unchanged.
+            await self._session.rollback()
+            existing = await self.get_release_for_revision(workspace_id, revision_id)
+            if existing is None:
+                raise
+            return existing
+
+        await self._session.refresh(model)
+        return _release(model)

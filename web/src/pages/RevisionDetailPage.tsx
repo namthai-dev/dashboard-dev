@@ -332,7 +332,10 @@ export function RevisionDetailPage() {
       />
 
       <NewHandoffDialog
-        revisionId={revision.id}
+        deliverableKind="RTL_REVISION"
+        deliverableId={revision.id}
+        projectId={revision.project_id}
+        deliverable={{}}
         open={creatingHandoff}
         onOpenChange={setCreatingHandoff}
         onCreated={(handoffId) => navigate(`/handoffs/${handoffId}`)}

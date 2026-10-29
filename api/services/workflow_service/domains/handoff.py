@@ -39,12 +39,22 @@ class HandoffEventType(StrEnum):
     CANCELLED = "CANCELLED"
 
 
+class DeliverableKind(StrEnum):
+    """Which producer model a handoff's deliverable comes from."""
+
+    RTL_REVISION = "RTL_REVISION"
+    HDL_REVISION = "HDL_REVISION"
+
+
 @dataclass(frozen=True)
 class Handoff:
     """A deliverable sent from one user to another for acceptance."""
 
     id: UUID
-    revision_id: UUID
+    deliverable_kind: DeliverableKind
+    deliverable_id: UUID
+    project_id: UUID | None
+    deliverable: dict
     submitter_user_id: UUID
     receiver_user_id: UUID
     status: HandoffStatus
@@ -54,6 +64,13 @@ class Handoff:
     updated_at: datetime
     submitted_at: datetime | None
     decided_at: datetime | None
+
+    @property
+    def revision_id(self) -> UUID | None:
+        """The legacy RTL revision id, mirrored for RTL handoffs only."""
+        if self.deliverable_kind == DeliverableKind.RTL_REVISION:
+            return self.deliverable_id
+        return None
 
 
 @dataclass(frozen=True)

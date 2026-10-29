@@ -8,6 +8,7 @@ import { ErrorState } from "../components/ErrorState";
 import { HandoffTimeline } from "../components/HandoffTimeline";
 import { LoadingState } from "../components/LoadingState";
 import { PageHeader } from "../components/PageHeader";
+import { ReleaseEvidence } from "../components/ReleaseEvidence";
 import { StatusBadge } from "../components/StatusBadge";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { formatDate } from "../lib/format";
@@ -64,10 +65,13 @@ export function HandoffDetailPage() {
       ];
       const [users, revision] = await Promise.all([
         getUsers([...new Set(userIds)]),
-        fetchOptional(getRevision, handoff.revision_id),
+        handoff.revision_id
+          ? fetchOptional(getRevision, handoff.revision_id)
+          : Promise.resolve(null),
       ]);
-      const project = revision
-        ? await fetchOptional(getProject, revision.project_id)
+      const projectId = revision?.project_id ?? handoff.project_id;
+      const project = projectId
+        ? await fetchOptional(getProject, projectId)
         : null;
 
       return {
@@ -192,8 +196,17 @@ export function HandoffDetailPage() {
     setPending(true);
 
     try {
+      const projectId =
+        data.handoff.project_id ?? data.revision?.project_id ?? null;
+      if (!projectId) {
+        setActionError("This handoff has no project to resubmit.");
+        return;
+      }
       const created = await createHandoff({
-        revision_id: data.handoff.revision_id,
+        deliverable_kind: data.handoff.deliverable_kind,
+        deliverable_id: data.handoff.deliverable_id,
+        project_id: projectId,
+        deliverable: data.handoff.deliverable,
         receiver_user_id: data.handoff.receiver_user_id,
       });
       navigate(`/handoffs/${created.id}`);
@@ -261,7 +274,11 @@ export function HandoffDetailPage() {
     (handoff.status === "DRAFT" || handoff.status === "SUBMITTED") &&
     isSubmitter;
   const canDecide = handoff.status === "SUBMITTED" && isReceiver;
-  const canResubmit = handoff.status === "REJECTED" && isSubmitter;
+  const releaseRevision = handoff.deliverable.evidence?.revision;
+  const canResubmit =
+    handoff.status === "REJECTED" &&
+    isSubmitter &&
+    (handoff.project_id !== null || revision !== null);
   const hasActions = canSubmit || canCancel || canDecide || canResubmit;
 
   const submitterEmail =
@@ -369,9 +386,23 @@ export function HandoffDetailPage() {
         </h2>
         <dl className="meta-list">
           <div className="meta-list__item">
-            <dt>Revision</dt>
+            <dt>Deliverable</dt>
             <dd>
-              {revision ? (
+              {handoff.deliverable_kind === "HDL_REVISION" ? (
+                releaseRevision ? (
+                  <>
+                    <Link
+                      className="text-link"
+                      to={`/workspaces/${releaseRevision.workspace_id}/revisions/${releaseRevision.revision_id}`}
+                    >
+                      Workspace revision #{releaseRevision.sequence}
+                    </Link>{" "}
+                    <span className="meta-list__mono">HDL release</span>
+                  </>
+                ) : (
+                  "HDL release"
+                )
+              ) : revision ? (
                 <>
                   <Link className="text-link" to={`/revisions/${revision.id}`}>
                     {revision.commit_id}
@@ -422,6 +453,14 @@ export function HandoffDetailPage() {
         <h3 className="panel__subtitle">Note</h3>
         <p className="panel__note">{handoff.note ?? "No note."}</p>
       </section>
+
+      {handoff.deliverable_kind === "HDL_REVISION" &&
+        handoff.deliverable.evidence && (
+          <ReleaseEvidence
+            releaseId={handoff.deliverable_id}
+            evidence={handoff.deliverable.evidence}
+          />
+        )}
 
       <section aria-labelledby="handoff-timeline-title">
         <h2 className="section-title" id="handoff-timeline-title">

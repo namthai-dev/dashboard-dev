@@ -96,7 +96,9 @@ export function HandoffBell() {
                     <span className="bell__row-main">
                       {revision
                         ? `${revision.module_name} · ${revision.commit_id}`
-                        : `Revision ${handoff.revision_id.slice(0, 8)}`}
+                        : handoff.revision_id
+                          ? `Revision ${handoff.revision_id.slice(0, 8)}`
+                          : `HDL release ${handoff.deliverable_id.slice(0, 8)}`}
                     </span>
                     <span className="bell__row-sender">
                       from {sender?.email ?? "a teammate"}

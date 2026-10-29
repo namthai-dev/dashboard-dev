@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from services.auth_service.security import create_access_token
 from services.workflow_service.bootstrap import create_app
 from services.workflow_service.domains.handoff import (
+    DeliverableKind,
     Handoff,
     HandoffEvent,
     HandoffStatus,
@@ -71,7 +72,9 @@ class FakeHandoffRepository:
         if status is not None:
             selected = [h for h in selected if h.status == status]
         if revision_id is not None:
-            selected = [h for h in selected if h.revision_id == revision_id]
+            selected = [
+                h for h in selected if h.deliverable_id == revision_id
+            ]
         return sorted(selected, key=lambda h: h.created_at, reverse=True)
 
     async def apply_transition(
@@ -149,6 +152,7 @@ def create_handoff(
         "/api/v1/handoffs",
         json={
             "revision_id": str(revision_id or uuid4()),
+            "project_id": str(uuid4()),
             "receiver_user_id": str(receiver_user_id),
             "note": note,
         },
@@ -165,6 +169,7 @@ def test_create_handoff_is_draft_with_created_event(client, headers) -> None:
         "/api/v1/handoffs",
         json={
             "revision_id": str(revision_id),
+            "project_id": str(uuid4()),
             "receiver_user_id": str(RECEIVER_ID),
             "note": "ready for review",
         },
@@ -548,3 +553,169 @@ def test_workflow_rejects_tokens_with_invalid_subject(client, payload) -> None:
     )
 
     assert response.status_code == 401
+
+
+def hdl_envelope(
+    project_id: UUID,
+    deliverable_id: UUID,
+    revision_id: UUID,
+    *,
+    jobs: list[dict] | None = None,
+    bundle: dict | None = None,
+) -> dict:
+    """Build a structurally valid HDL deliverable envelope."""
+    return {
+        "contract_version": 1,
+        "deliverable_kind": "HDL_REVISION",
+        "deliverable_id": str(deliverable_id),
+        "project_id": str(project_id),
+        "produced_by_stage": "RTL",
+        "produced_by_service": "hdl_service",
+        "source_revision_id": str(revision_id),
+        "evidence": {
+            "policy": {"required_job_types": ["COMPILE"]},
+            "jobs": jobs
+            if jobs is not None
+            else [{"job_type": "COMPILE", "status": "SUCCEEDED"}],
+            "artifacts": [],
+        },
+        "bundle": bundle
+        if bundle is not None
+        else {
+            "object_key": f"deliverables/{deliverable_id}/bundle.zip",
+            "sha256": "a" * 64,
+            "size_bytes": 1024,
+            "content_type": "application/zip",
+        },
+        "created_by_user_id": str(SUBMITTER_ID),
+        "created_at": "2026-10-29T12:00:00Z",
+    }
+
+
+def test_create_hdl_handoff_keeps_envelope(client, headers) -> None:
+    project_id = uuid4()
+    deliverable_id = uuid4()
+    revision_id = uuid4()
+    envelope = hdl_envelope(project_id, deliverable_id, revision_id)
+
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "deliverable_kind": "HDL_REVISION",
+            "deliverable_id": str(deliverable_id),
+            "project_id": str(project_id),
+            "receiver_user_id": str(RECEIVER_ID),
+            "deliverable": envelope,
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["deliverable_kind"] == "HDL_REVISION"
+    assert body["deliverable_id"] == str(deliverable_id)
+    assert body["revision_id"] is None
+    assert body["project_id"] == str(project_id)
+    assert body["deliverable"]["bundle"]["object_key"].endswith("bundle.zip")
+
+
+def test_create_handoff_requires_project_id(client, headers) -> None:
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "revision_id": str(uuid4()),
+            "receiver_user_id": str(RECEIVER_ID),
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 422
+
+
+def test_hdl_handoff_without_bundle_is_422(client, headers) -> None:
+    project_id = uuid4()
+    deliverable_id = uuid4()
+    envelope = hdl_envelope(project_id, deliverable_id, uuid4())
+    envelope["bundle"] = {"object_key": "x", "sha256": "short", "size_bytes": 0}
+
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "deliverable_kind": "HDL_REVISION",
+            "deliverable_id": str(deliverable_id),
+            "project_id": str(project_id),
+            "receiver_user_id": str(RECEIVER_ID),
+            "deliverable": envelope,
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 422
+
+
+def test_rtl_handoff_mirrors_revision_id(client, headers) -> None:
+    revision_id = uuid4()
+
+    handoff = create_handoff(client, headers, revision_id=revision_id)
+
+    assert handoff["deliverable_kind"] == "RTL_REVISION"
+    assert handoff["deliverable_id"] == str(revision_id)
+    assert handoff["revision_id"] == str(revision_id)
+
+
+def test_submit_is_blocked_when_stored_evidence_is_incomplete(
+    client, headers, fake_repository
+) -> None:
+    project_id = uuid4()
+    handoff = Handoff(
+        id=uuid4(),
+        deliverable_kind=DeliverableKind.HDL_REVISION,
+        deliverable_id=uuid4(),
+        project_id=project_id,
+        deliverable={"contract_version": 1},
+        submitter_user_id=SUBMITTER_ID,
+        receiver_user_id=RECEIVER_ID,
+        status=HandoffStatus.DRAFT,
+        note=None,
+        version=1,
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+        submitted_at=None,
+        decided_at=None,
+    )
+    fake_repository.handoffs[handoff.id] = handoff
+    fake_repository.events_by_handoff[handoff.id] = []
+
+    response = client.post(
+        f"/api/v1/handoffs/{handoff.id}/submit", headers=headers
+    )
+
+    assert response.status_code == 409
+
+
+def test_legacy_rtl_handoff_without_project_id_is_readable(
+    client, headers, fake_repository
+) -> None:
+    handoff = Handoff(
+        id=uuid4(),
+        deliverable_kind=DeliverableKind.RTL_REVISION,
+        deliverable_id=uuid4(),
+        project_id=None,
+        deliverable={},
+        submitter_user_id=SUBMITTER_ID,
+        receiver_user_id=RECEIVER_ID,
+        status=HandoffStatus.SUBMITTED,
+        note=None,
+        version=2,
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+        submitted_at=datetime.now(UTC),
+        decided_at=None,
+    )
+    fake_repository.handoffs[handoff.id] = handoff
+    fake_repository.events_by_handoff[handoff.id] = []
+
+    response = client.get(f"/api/v1/handoffs/{handoff.id}", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["revision_id"] == str(handoff.deliverable_id)

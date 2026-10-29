@@ -3,11 +3,15 @@ from uuid import UUID, uuid4
 
 from services.workflow_service.apps.errors import (
     HandoffNotFound,
+    IncompleteDeliverable,
+    InvalidDeliverable,
     InvalidHandoffTransition,
     SelfHandoff,
 )
 from services.workflow_service.apps.ports import HandoffRepository
+from services.workflow_service.domains.deliverable import envelope_problems
 from services.workflow_service.domains.handoff import (
+    DeliverableKind,
     Handoff,
     HandoffAction,
     HandoffEvent,
@@ -17,11 +21,15 @@ from services.workflow_service.domains.handoff import (
 )
 
 _BOXES = ("inbox", "sent", "all")
+_COMPLETENESS_ACTIONS = {HandoffAction.SUBMIT, HandoffAction.ACCEPT}
 
 
 async def create_handoff(
     repository: HandoffRepository,
-    revision_id: UUID,
+    deliverable_kind: DeliverableKind,
+    deliverable_id: UUID,
+    project_id: UUID | None,
+    deliverable: dict,
     receiver_user_id: UUID,
     note: str | None,
     submitter_user_id: UUID,
@@ -29,10 +37,20 @@ async def create_handoff(
     """Create a DRAFT handoff and its CREATED event."""
     if receiver_user_id == submitter_user_id:
         raise SelfHandoff
+
+    problems = envelope_problems(
+        deliverable_kind, deliverable_id, project_id, deliverable
+    )
+    if problems:
+        raise InvalidDeliverable(problems)
+
     now = datetime.now(UTC)
     handoff = Handoff(
         id=uuid4(),
-        revision_id=revision_id,
+        deliverable_kind=deliverable_kind,
+        deliverable_id=deliverable_id,
+        project_id=project_id,
+        deliverable=deliverable,
         submitter_user_id=submitter_user_id,
         receiver_user_id=receiver_user_id,
         status=HandoffStatus.DRAFT,
@@ -99,6 +117,15 @@ async def _act(
     """Apply a planned action and return the updated handoff with its events."""
     handoff = _require_party(await repository.get(handoff_id), actor_id)
     result = plan_transition(handoff, action, actor_id, comment)
+    if action in _COMPLETENESS_ACTIONS:
+        problems = envelope_problems(
+            handoff.deliverable_kind,
+            handoff.deliverable_id,
+            handoff.project_id,
+            handoff.deliverable,
+        )
+        if problems:
+            raise IncompleteDeliverable(problems)
     updated = await repository.apply_transition(
         handoff_id, handoff.status, result, actor_id, datetime.now(UTC)
     )

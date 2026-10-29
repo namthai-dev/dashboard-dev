@@ -351,8 +351,22 @@ service (DV, synthesis, DFT, STA, PnR, signoff) follows this contract:
 `HDL_REVISION` (an `hdl_service` release) is the canonical executable-RTL deliverable.
 `RTL_REVISION` (an `rtl_service` Git revision) remains for externally recorded work.
 The envelope, bundle layout, data model, and repeated stage-service pattern are
-specified in `docs/superpowers/specs/2026-10-29-deliverable-contract-design.md`;
-publication lands with issue #18.
+specified in `docs/superpowers/specs/2026-10-29-deliverable-contract-design.md`.
+
+Publish an HDL revision and hand its release off with:
+
+```text
+POST /api/v1/workspaces/{workspace_id}/revisions/{revision_id}/publish
+GET  /api/v1/workspaces/{workspace_id}/revisions/{revision_id}/release
+GET  /api/v1/workspace-releases/{release_id}/download
+POST /api/v1/handoffs        # deliverable_kind: "HDL_REVISION"
+```
+
+Publishing requires the latest `SUCCEEDED` job for every type in
+`HDL_REQUIRED_JOB_TYPES` (default `COMPILE,SIMULATE,SYNTHESIZE`), each with a `LOG`
+artifact and, for `SYNTHESIZE`, a `NETLIST`. Repeating a publish returns the same
+release. `workflow_service` validates the envelope's structure and blocks submission
+when required evidence is missing.
 
 ## Cross-service references
 

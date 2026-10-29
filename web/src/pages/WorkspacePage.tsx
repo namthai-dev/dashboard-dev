@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 
 import { Banner } from "../components/Banner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EditWorkspaceDialog } from "../components/create/EditWorkspaceDialog";
 import { NewEntryDialog } from "../components/create/NewEntryDialog";
+import { NewHandoffDialog } from "../components/create/NewHandoffDialog";
 import { NewWorkspaceRevisionDialog } from "../components/create/NewWorkspaceRevisionDialog";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
@@ -39,12 +40,19 @@ import { getProject } from "../services/projects";
 import {
   deleteFile,
   downloadWorkspaceZip,
+  getRelease,
   getWorkspace,
   listFiles,
   listRevisions,
+  publishRevision,
 } from "../services/workspaces";
 import { useBreadcrumbs } from "../stores/breadcrumbs";
-import type { JobType, WorkspaceFile, WorkspaceFileKind } from "../types";
+import type {
+  DeliverableEnvelope,
+  JobType,
+  WorkspaceFile,
+  WorkspaceFileKind,
+} from "../types";
 
 const PANELS: WorkspacePanel[] = ["explorer", "revisions", "jobs"];
 
@@ -56,6 +64,7 @@ function parsePanel(value: string | null): WorkspacePanel {
 
 export function WorkspacePage() {
   const { workspaceId = "" } = useParams<{ workspaceId: string }>();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const panel = parsePanel(searchParams.get("panel"));
   const selectedFileId = searchParams.get("file");
@@ -72,8 +81,19 @@ export function WorkspacePage() {
         listRevisions(workspace.id),
         listJobs(workspace.id),
       ]);
+      const latest = workspace.latest_revision;
+      let release: DeliverableEnvelope | null = null;
+      if (latest) {
+        try {
+          release = await getRelease(workspace.id, latest.id);
+        } catch (cause) {
+          if (!(cause instanceof ApiError && cause.status === 404)) {
+            throw cause;
+          }
+        }
+      }
 
-      return { workspace, project, files, revisions, jobs };
+      return { workspace, project, files, revisions, jobs, release };
     },
     [workspaceId],
   );
@@ -100,6 +120,8 @@ export function WorkspacePage() {
   const [fileError, setFileError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [handoffOpen, setHandoffOpen] = useState(false);
   const explorer = useResizableExplorer(`ws:${workspaceId}:explorerWidth`);
 
   const files = useMemo(() => data?.files ?? [], [data?.files]);
@@ -275,6 +297,32 @@ export function WorkspacePage() {
     }
   }
 
+  async function handlePublish() {
+    const revisionId = data?.workspace.latest_revision?.id;
+    if (!revisionId) {
+      return;
+    }
+
+    setPublishing(true);
+    setFileError(null);
+    setMessage(null);
+    try {
+      const envelope = await publishRevision(workspaceId, revisionId);
+      setData((current) =>
+        current ? { ...current, release: envelope } : current,
+      );
+      setMessage(
+        `Revision #${data?.workspace.latest_revision?.sequence} published.`,
+      );
+    } catch (cause) {
+      setFileError(
+        cause instanceof Error ? cause.message : "Something went wrong",
+      );
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   useHotkeys(
     useMemo(
       () => ({
@@ -368,6 +416,31 @@ export function WorkspacePage() {
                 onSelect={() => void handleRun("SYNTHESIZE")}
               >
                 Synthesize
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                className="shell-button"
+                type="button"
+                disabled={publishing}
+              >
+                {publishing ? "Publishing…" : "Deliver"}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                disabled={!workspace.latest_revision || publishing}
+                onSelect={() => void handlePublish()}
+              >
+                Publish latest revision
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!data.release}
+                onSelect={() => setHandoffOpen(true)}
+              >
+                Hand off release
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -541,6 +614,18 @@ export function WorkspacePage() {
           setMessage("Workspace settings saved.");
         }}
       />
+
+      {data.release && (
+        <NewHandoffDialog
+          deliverableKind="HDL_REVISION"
+          deliverableId={data.release.deliverable_id}
+          projectId={data.release.project_id}
+          deliverable={data.release}
+          open={handoffOpen}
+          onOpenChange={setHandoffOpen}
+          onCreated={(handoffId) => navigate(`/handoffs/${handoffId}`)}
+        />
+      )}
 
       <ConfirmDialog
         open={closingTabId !== null}

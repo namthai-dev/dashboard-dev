@@ -2,11 +2,13 @@ from typing import Annotated, BinaryIO
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from services.hdl_service.apps.errors import (
+    ArtifactNotFound,
+    BundleTooLarge,
     DirectoryImmutable,
     DirectoryNotEmpty,
     DuplicatePath,
@@ -17,8 +19,10 @@ from services.hdl_service.apps.errors import (
     InvalidWaveform,
     JobNotCancellable,
     JobNotFound,
+    MissingEvidence,
     PathConflict,
     QueueUnavailable,
+    ReleaseNotFound,
     RevisionNotFound,
     RevisionSourceMissing,
     StorageFailure,
@@ -56,6 +60,18 @@ from services.hdl_service.apps.jobs import (
     list_jobs as list_jobs_use_case,
 )
 from services.hdl_service.apps.ports import HdlStorage
+from services.hdl_service.apps.releases import (
+    get_release as get_release_use_case,
+)
+from services.hdl_service.apps.releases import (
+    get_release_artifact as get_release_artifact_use_case,
+)
+from services.hdl_service.apps.releases import (
+    open_release_bundle as open_release_bundle_use_case,
+)
+from services.hdl_service.apps.releases import (
+    publish_revision as publish_revision_use_case,
+)
 from services.hdl_service.apps.revisions import (
     create_revision as create_revision_use_case,
 )
@@ -91,10 +107,13 @@ from services.hdl_service.interfaces.http.dependencies import (
     HdlRepositoryDep,
     HdlStorageDep,
     JobQueueDep,
+    MaxBundleBytesDep,
     MaxSourceBytesDep,
+    RequiredJobTypesDep,
     WaveformLimitsDep,
 )
 from services.hdl_service.interfaces.http.schemas import (
+    DeliverableResponse,
     FileCreate,
     FileDetailResponse,
     FileSummaryResponse,
@@ -573,6 +592,185 @@ async def download_revision(
             status_code=status.HTTP_502_BAD_GATEWAY, detail="Storage unavailable"
         ) from error
     return _zip_response(archive, filename)
+
+
+@router.post(
+    "/workspaces/{workspace_id}/revisions/{revision_id}/publish",
+    status_code=status.HTTP_201_CREATED,
+    response_model=DeliverableResponse,
+)
+async def publish_revision(
+    workspace_id: UUID,
+    revision_id: UUID,
+    repository: HdlRepositoryDep,
+    storage: HdlStorageDep,
+    current_user_id: CurrentUserId,
+    required_job_types: RequiredJobTypesDep,
+    max_bundle_bytes: MaxBundleBytesDep,
+    response: Response,
+) -> DeliverableResponse:
+    """Publish a revision once its required evidence succeeded; idempotent."""
+    try:
+        envelope, created = await publish_revision_use_case(
+            repository,
+            storage,
+            workspace_id,
+            revision_id,
+            current_user_id,
+            required_job_types,
+            max_bundle_bytes,
+        )
+    except (WorkspaceNotFound, RevisionNotFound) as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workspace or revision not found",
+        ) from error
+    except MissingEvidence as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Missing required evidence: {', '.join(error.missing)}",
+        ) from error
+    except BundleTooLarge as error:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="Deliverable bundle too large",
+        ) from error
+    except StorageFailure as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Storage unavailable"
+        ) from error
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return DeliverableResponse.model_validate(envelope)
+
+
+@router.get(
+    "/workspaces/{workspace_id}/revisions/{revision_id}/release",
+    response_model=DeliverableResponse,
+)
+async def get_revision_release(
+    workspace_id: UUID,
+    revision_id: UUID,
+    repository: HdlRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> DeliverableResponse:
+    """Return a revision's published deliverable envelope, or 404."""
+    try:
+        envelope = await get_release_use_case(
+            repository, workspace_id, revision_id
+        )
+    except (WorkspaceNotFound, RevisionNotFound, ReleaseNotFound) as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Release not found",
+        ) from error
+    return DeliverableResponse.model_validate(envelope)
+
+
+@router.get("/workspace-releases/{release_id}/download")
+async def download_release(
+    release_id: UUID,
+    repository: HdlRepositoryDep,
+    storage: HdlStorageDep,
+    current_user_id: CurrentUserId,
+) -> StreamingResponse:
+    """Stream a release's deliverable bundle as a ZIP attachment."""
+    try:
+        archive, filename = await open_release_bundle_use_case(
+            repository, storage, release_id
+        )
+    except ReleaseNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Release not found"
+        ) from error
+    except StorageFailure as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Storage unavailable"
+        ) from error
+    return _zip_response(archive, filename)
+
+
+@router.get(
+    "/workspace-releases/{release_id}/artifacts/{artifact_id}/download"
+)
+async def download_release_artifact(
+    release_id: UUID,
+    artifact_id: UUID,
+    repository: HdlRepositoryDep,
+    storage: HdlStorageDep,
+    current_user_id: CurrentUserId,
+) -> StreamingResponse:
+    """Stream one artifact recorded in a release's evidence."""
+    try:
+        artifact = await get_release_artifact_use_case(
+            repository, release_id, artifact_id
+        )
+    except (ReleaseNotFound, ArtifactNotFound) as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Artifact not found"
+        ) from error
+    try:
+        stream = await run_in_threadpool(storage.open, artifact.object_key)
+    except StorageFailure as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Storage unavailable"
+        ) from error
+    return StreamingResponse(
+        stream,
+        media_type=artifact.content_type,
+        headers={"Content-Disposition": _content_disposition(artifact.filename)},
+    )
+
+
+@router.get(
+    "/workspace-releases/{release_id}/artifacts/{artifact_id}/waveform",
+    response_model=WaveformResponse,
+)
+async def get_release_artifact_waveform(
+    release_id: UUID,
+    artifact_id: UUID,
+    repository: HdlRepositoryDep,
+    storage: HdlStorageDep,
+    limits: WaveformLimitsDep,
+    current_user_id: CurrentUserId,
+) -> WaveformResponse:
+    """Parse a released VCD artifact into signals and value changes."""
+    try:
+        artifact = await get_release_artifact_use_case(
+            repository, release_id, artifact_id
+        )
+    except (ReleaseNotFound, ArtifactNotFound) as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Artifact not found"
+        ) from error
+    if artifact.kind != ArtifactKind.VCD:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Artifact is not a VCD waveform",
+        )
+    if artifact.size_bytes > limits.max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="Waveform too large",
+        )
+    try:
+        data = await run_in_threadpool(_read_blob, storage, artifact.object_key)
+        waveform = await run_in_threadpool(
+            parse_vcd,
+            data,
+            max_signals=limits.max_signals,
+            max_changes=limits.max_changes,
+        )
+    except StorageFailure as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Storage unavailable"
+        ) from error
+    except InvalidWaveform as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid waveform",
+        ) from error
+    return _waveform_response(waveform)
 
 
 @router.get("/workspaces/{workspace_id}/download")

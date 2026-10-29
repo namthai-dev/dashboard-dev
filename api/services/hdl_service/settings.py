@@ -30,3 +30,13 @@ HDL_WORKER_MAX_JOBS = int(os.environ.get("HDL_WORKER_MAX_JOBS", "2"))
 HDL_MAX_WAVEFORM_BYTES = int(os.environ.get("HDL_MAX_WAVEFORM_BYTES", "52428800"))
 HDL_MAX_WAVEFORM_SIGNALS = int(os.environ.get("HDL_MAX_WAVEFORM_SIGNALS", "256"))
 HDL_MAX_WAVEFORM_CHANGES = int(os.environ.get("HDL_MAX_WAVEFORM_CHANGES", "200000"))
+HDL_REQUIRED_JOB_TYPES = tuple(
+    value.strip()
+    for value in os.environ.get(
+        "HDL_REQUIRED_JOB_TYPES", "COMPILE,SIMULATE,SYNTHESIZE"
+    ).split(",")
+    if value.strip()
+)
+HDL_PUBLISH_MAX_BUNDLE_BYTES = int(
+    os.environ.get("HDL_PUBLISH_MAX_BUNDLE_BYTES", "268435456")
+)

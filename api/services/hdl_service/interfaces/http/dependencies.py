@@ -32,6 +32,8 @@ from services.hdl_service.settings import (
     HDL_MAX_WAVEFORM_CHANGES,
     HDL_MAX_WAVEFORM_SIGNALS,
     HDL_MAX_WORKSPACE_BYTES,
+    HDL_PUBLISH_MAX_BUNDLE_BYTES,
+    HDL_REQUIRED_JOB_TYPES,
 )
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -69,6 +71,24 @@ def get_hdl_max_source_bytes() -> int:
 
 
 MaxSourceBytesDep = Annotated[int, Depends(get_hdl_max_source_bytes)]
+
+
+def get_required_job_types() -> tuple[str, ...]:
+    """Return the job types a revision must have succeeded before publishing."""
+    return HDL_REQUIRED_JOB_TYPES
+
+
+RequiredJobTypesDep = Annotated[
+    tuple[str, ...], Depends(get_required_job_types)
+]
+
+
+def get_max_bundle_bytes() -> int:
+    """Return the byte cap applied to a deliverable bundle."""
+    return HDL_PUBLISH_MAX_BUNDLE_BYTES
+
+
+MaxBundleBytesDep = Annotated[int, Depends(get_max_bundle_bytes)]
 
 
 def get_hdl_limits() -> JobLimits:

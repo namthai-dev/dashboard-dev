@@ -87,6 +87,62 @@ export type HandoffEventType =
   | "REJECTED"
   | "CANCELLED";
 
+export type DeliverableKind = "RTL_REVISION" | "HDL_REVISION";
+
+export interface DeliverableEvidenceJob {
+  job_type: JobType;
+  job_id: string;
+  status: JobStatus;
+  tool_name: string;
+  tool_version: string | null;
+  exit_code: number | null;
+}
+
+export interface DeliverableEvidenceArtifact {
+  job_id: string;
+  artifact_id: string;
+  kind: ArtifactKind;
+  filename: string;
+  sha256: string;
+  size_bytes: number;
+  bundle_path: string;
+}
+
+export interface DeliverableEvidence {
+  policy?: { required_job_types: JobType[] };
+  revision?: {
+    workspace_id: string;
+    revision_id: string;
+    sequence: number;
+    top_module: string | null;
+    simulation_top_module: string | null;
+    manifest_sha256: string;
+  };
+  jobs?: DeliverableEvidenceJob[];
+  artifacts?: DeliverableEvidenceArtifact[];
+}
+
+export interface DeliverableBundle {
+  object_key: string;
+  sha256: string;
+  size_bytes: number;
+  content_type: string;
+}
+
+export interface DeliverableEnvelope {
+  contract_version: number;
+  deliverable_kind: DeliverableKind;
+  deliverable_id: string;
+  project_id: string;
+  produced_by_stage: string;
+  produced_by_service: string;
+  source_revision_id: string;
+  evidence: DeliverableEvidence;
+  bundle: DeliverableBundle;
+  created_by_user_id: string;
+  created_at: string;
+}
+
 export interface HandoffEvent {
   id: string;
   handoff_id: string;
@@ -101,7 +157,11 @@ export interface HandoffEvent {
 
 export interface Handoff {
   id: string;
-  revision_id: string;
+  deliverable_kind: DeliverableKind;
+  deliverable_id: string;
+  revision_id: string | null;
+  project_id: string | null;
+  deliverable: Partial<DeliverableEnvelope>;
   submitter_user_id: string;
   receiver_user_id: string;
   status: HandoffStatus;
@@ -140,7 +200,10 @@ export interface CreateRevisionInput {
 }
 
 export interface CreateHandoffInput {
-  revision_id: string;
+  deliverable_kind: DeliverableKind;
+  deliverable_id: string;
+  project_id: string;
+  deliverable: Partial<DeliverableEnvelope>;
   receiver_user_id: string;
   note?: string | null;
 }

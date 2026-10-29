@@ -2,9 +2,10 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from services.workflow_service.domains.handoff import (
+    DeliverableKind,
     HandoffEventType,
     HandoffStatus,
 )
@@ -18,9 +19,26 @@ RejectComment = Annotated[
 class HandoffCreate(BaseModel):
     """Fields submitted when creating a handoff."""
 
-    revision_id: UUID
+    deliverable_kind: DeliverableKind = DeliverableKind.RTL_REVISION
+    deliverable_id: UUID | None = None
+    revision_id: UUID | None = None
+    """Deprecated alias for ``deliverable_id``; accepted for RTL handoffs only."""
+    project_id: UUID | None = None
     receiver_user_id: UUID
     note: str | None = Field(default=None, max_length=2000)
+    deliverable: dict = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _resolve_deliverable_id(self) -> "HandoffCreate":
+        if self.deliverable_id is not None:
+            return self
+        if (
+            self.deliverable_kind is not DeliverableKind.RTL_REVISION
+            or self.revision_id is None
+        ):
+            raise ValueError("deliverable_id is required")
+        self.deliverable_id = self.revision_id
+        return self
 
 
 class HandoffActionRequest(BaseModel):
@@ -57,7 +75,11 @@ class HandoffSummaryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    revision_id: UUID
+    deliverable_kind: DeliverableKind
+    deliverable_id: UUID
+    revision_id: UUID | None
+    project_id: UUID | None
+    deliverable: dict
     submitter_user_id: UUID
     receiver_user_id: UUID
     status: HandoffStatus

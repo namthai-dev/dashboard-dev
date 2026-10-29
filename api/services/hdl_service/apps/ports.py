@@ -19,6 +19,7 @@ from services.hdl_service.domains.entities import (
     RevisionSummary,
     Workspace,
     WorkspaceDetail,
+    WorkspaceRelease,
 )
 
 
@@ -241,6 +242,25 @@ class HdlRepository(Protocol):
     async def get_artifact(self, artifact_id: UUID) -> JobArtifact | None: ...
 
     async def list_artifacts(self, job_id: UUID) -> list[JobArtifact]: ...
+
+    async def get_release_for_revision(
+        self, workspace_id: UUID, revision_id: UUID
+    ) -> WorkspaceRelease | None: ...
+
+    async def get_release(self, release_id: UUID) -> WorkspaceRelease | None: ...
+
+    async def add_release(
+        self,
+        release_id: UUID,
+        workspace_id: UUID,
+        revision_id: UUID,
+        policy: dict,
+        evidence: dict,
+        bundle_object_key: str,
+        bundle_sha256: str,
+        bundle_size_bytes: int,
+        published_by_user_id: UUID,
+    ) -> WorkspaceRelease: ...
 
 
 class HdlStorage(Protocol):
