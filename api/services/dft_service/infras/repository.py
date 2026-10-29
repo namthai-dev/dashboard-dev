@@ -1,14 +1,20 @@
 from uuid import UUID
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.dft_service.domains.entities import (
     DftArtifact,
+    DftRelease,
     DftRun,
     RunStatus,
 )
-from services.dft_service.infras.models import DftArtifactModel, DftRunModel
+from services.dft_service.infras.models import (
+    DftArtifactModel,
+    DftReleaseModel,
+    DftRunModel,
+)
 
 
 def _to_domain(model: DftRunModel) -> DftRun:
@@ -21,6 +27,9 @@ def _to_domain(model: DftRunModel) -> DftRun:
         summary=model.summary,
         error_message=model.error_message,
         version=model.version,
+        bundle_key=model.bundle_key,
+        bundle_sha256=model.bundle_sha256,
+        bundle_size_bytes=model.bundle_size_bytes,
         created_by_user_id=model.created_by_user_id,
         created_at=model.created_at,
         updated_at=model.updated_at,
@@ -39,6 +48,19 @@ def _artifact_to_domain(model: DftArtifactModel) -> DftArtifact:
         object_key=model.object_key,
         uploaded_by_user_id=model.uploaded_by_user_id,
         created_at=model.created_at,
+    )
+
+
+def _release_to_domain(model: DftReleaseModel) -> DftRelease:
+    return DftRelease(
+        id=model.id,
+        run_id=model.run_id,
+        evidence=model.evidence,
+        bundle_object_key=model.bundle_object_key,
+        bundle_sha256=model.bundle_sha256,
+        bundle_size_bytes=model.bundle_size_bytes,
+        published_by_user_id=model.published_by_user_id,
+        published_at=model.published_at,
     )
 
 
@@ -153,3 +175,76 @@ class SqlAlchemyDftRepository:
     async def get_artifact(self, artifact_id: UUID) -> DftArtifact | None:
         model = await self._session.get(DftArtifactModel, artifact_id)
         return _artifact_to_domain(model) if model is not None else None
+
+    async def record_prepared(
+        self,
+        run_id: UUID,
+        bundle_key: str,
+        bundle_sha256: str,
+        bundle_size_bytes: int,
+    ) -> DftRun | None:
+        result = await self._session.execute(
+            update(DftRunModel)
+            .where(
+                DftRunModel.id == run_id,
+                DftRunModel.status.in_(
+                    [RunStatus.DRAFT.value, RunStatus.RUNNING.value]
+                ),
+            )
+            .values(
+                bundle_key=bundle_key,
+                bundle_sha256=bundle_sha256,
+                bundle_size_bytes=bundle_size_bytes,
+                version=DftRunModel.version + 1,
+            )
+            .returning(DftRunModel)
+            .execution_options(synchronize_session=False)
+        )
+        model = result.scalar_one_or_none()
+        if model is None:
+            await self._session.rollback()
+            return None
+        await self._session.commit()
+        return _to_domain(model)
+
+    async def get_release_for_run(self, run_id: UUID) -> DftRelease | None:
+        model = await self._session.scalar(
+            select(DftReleaseModel).where(DftReleaseModel.run_id == run_id)
+        )
+        return _release_to_domain(model) if model is not None else None
+
+    async def get_release(self, release_id: UUID) -> DftRelease | None:
+        model = await self._session.get(DftReleaseModel, release_id)
+        return _release_to_domain(model) if model is not None else None
+
+    async def add_release(
+        self,
+        release_id: UUID,
+        run_id: UUID,
+        evidence: dict,
+        bundle_object_key: str,
+        bundle_sha256: str,
+        bundle_size_bytes: int,
+        published_by_user_id: UUID,
+    ) -> DftRelease:
+        model = DftReleaseModel(
+            id=release_id,
+            run_id=run_id,
+            evidence=evidence,
+            bundle_object_key=bundle_object_key,
+            bundle_sha256=bundle_sha256,
+            bundle_size_bytes=bundle_size_bytes,
+            published_by_user_id=published_by_user_id,
+        )
+        self._session.add(model)
+        try:
+            await self._session.commit()
+        except IntegrityError:
+            # A concurrent publish won the race; return its release unchanged.
+            await self._session.rollback()
+            existing = await self.get_release_for_run(run_id)
+            if existing is None:
+                raise
+            return existing
+        await self._session.refresh(model)
+        return _release_to_domain(model)

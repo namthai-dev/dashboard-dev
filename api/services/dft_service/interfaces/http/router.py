@@ -4,7 +4,7 @@ from typing import Annotated
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
 
 from services.dft_service.apps.artifacts import (
@@ -19,6 +19,8 @@ from services.dft_service.apps.artifacts import (
 from services.dft_service.apps.errors import (
     ArtifactNotFound,
     ArtifactTooLarge,
+    BundleIntegrityError,
+    DeliverableRejected,
     DftRunLocked,
     DftRunNotCancellable,
     DftRunNotFound,
@@ -26,9 +28,19 @@ from services.dft_service.apps.errors import (
     EmptyArtifact,
     InvalidArtifactKind,
     InvalidDftTransition,
+    RunNotPublishable,
     StorageFailure,
 )
 from services.dft_service.apps.ports import UploadedFile
+from services.dft_service.apps.prepare import (
+    prepare_run as prepare_run_use_case,
+)
+from services.dft_service.apps.publish import (
+    get_release as get_release_use_case,
+)
+from services.dft_service.apps.publish import (
+    publish_run as publish_run_use_case,
+)
 from services.dft_service.apps.runs import (
     cancel_run as cancel_run_use_case,
 )
@@ -49,9 +61,13 @@ from services.dft_service.interfaces.http.dependencies import (
     DftRepositoryDep,
     DftStorageDep,
     MaxArtifactBytesDep,
+    MaxBundleBytesDep,
+    MaxUncompressedBytesDep,
 )
 from services.dft_service.interfaces.http.schemas import (
+    DeliverableResponse,
     DftArtifactResponse,
+    DftPrepareRequest,
     DftRunCreate,
     DftRunResponse,
     DftRunUpdate,
@@ -94,7 +110,21 @@ _ERRORS: dict[type[Exception], tuple[int, str]] = {
         status.HTTP_502_BAD_GATEWAY,
         "Storage unavailable",
     ),
+    DeliverableRejected: (
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "Invalid deliverable envelope",
+    ),
+    BundleIntegrityError: (
+        status.HTTP_409_CONFLICT,
+        "Deliverable bundle rejected",
+    ),
+    RunNotPublishable: (
+        status.HTTP_409_CONFLICT,
+        "Run cannot be published",
+    ),
 }
+
+_DETAILED_ERRORS = (BundleIntegrityError, RunNotPublishable)
 
 
 @contextmanager
@@ -104,6 +134,8 @@ def _translate_errors() -> Iterator[None]:
         yield
     except tuple(_ERRORS) as error:
         status_code, detail = _ERRORS[type(error)]
+        if isinstance(error, _DETAILED_ERRORS):
+            detail = str(error)
         raise HTTPException(status_code=status_code, detail=detail) from error
 
 
@@ -175,6 +207,63 @@ async def update_run(
             repository, run_id, payload.status, payload.summary, payload.error_message
         )
     return DftRunResponse.model_validate(run)
+
+
+@router.post(
+    "/runs/{run_id}/prepare", response_model=DftRunResponse
+)
+async def prepare_run(
+    run_id: UUID,
+    payload: DftPrepareRequest,
+    repository: DftRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> DftRunResponse:
+    """Record a run's accepted synthesis bundle reference; idempotent."""
+    with _translate_errors():
+        await prepare_run_use_case(repository, run_id, payload.deliverable)
+        run = await get_run_use_case(repository, run_id)
+    return DftRunResponse.model_validate(run)
+
+
+@router.post(
+    "/runs/{run_id}/publish",
+    status_code=status.HTTP_201_CREATED,
+    response_model=DeliverableResponse,
+)
+async def publish_run(
+    run_id: UUID,
+    repository: DftRepositoryDep,
+    storage: DftStorageDep,
+    max_bundle_bytes: MaxBundleBytesDep,
+    max_uncompressed_bytes: MaxUncompressedBytesDep,
+    current_user_id: CurrentUserId,
+    response: Response,
+) -> DeliverableResponse:
+    """Publish a completed run's evidence as a DFT_RESULT deliverable."""
+    with _translate_errors():
+        envelope, created = await publish_run_use_case(
+            repository,
+            storage,
+            run_id,
+            current_user_id,
+            max_bundle_bytes,
+            max_uncompressed_bytes,
+        )
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return DeliverableResponse.model_validate(envelope)
+
+
+@router.get("/runs/{run_id}/release", response_model=DeliverableResponse)
+async def get_run_release(
+    run_id: UUID,
+    repository: DftRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> DeliverableResponse:
+    """Return a run's published DFT_RESULT envelope, or 409."""
+    with _translate_errors():
+        envelope = await get_release_use_case(repository, run_id)
+    return DeliverableResponse.model_validate(envelope)
 
 
 @router.post("/runs/{run_id}/cancel", response_model=DftRunResponse)

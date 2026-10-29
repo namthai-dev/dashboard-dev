@@ -4,6 +4,7 @@ import { AppShell } from "./components/AppShell";
 import { GuestOnly } from "./components/GuestOnly";
 import { RequireAuth } from "./components/RequireAuth";
 import { AuthPage } from "./pages/AuthPage";
+import { DftRunPage } from "./pages/DftRunPage";
 import { DvRunPage } from "./pages/DvRunPage";
 import { HandoffDetailPage } from "./pages/HandoffDetailPage";
 import { HandoffsPage } from "./pages/HandoffsPage";
@@ -49,6 +50,7 @@ export function App() {
                 path="/synthesis/runs/:runId"
                 element={<SynthesisRunPage />}
               />
+              <Route path="/dft/runs/:runId" element={<DftRunPage />} />
               <Route
                 path="/revisions/:revisionId"
                 element={<RevisionDetailPage />}

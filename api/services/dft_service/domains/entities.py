@@ -42,6 +42,9 @@ class DftRun:
     summary: dict | None
     error_message: str | None
     version: int
+    bundle_key: str | None
+    bundle_sha256: str | None
+    bundle_size_bytes: int | None
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
@@ -55,6 +58,11 @@ class DftRun:
     def can_edit(self) -> bool:
         """Only a run that has not reached a terminal state can change."""
         return self.status not in TERMINAL_STATUSES
+
+    @property
+    def can_prepare(self) -> bool:
+        """Only a draft or running run can take on a deliverable bundle."""
+        return self.can_edit
 
 
 @dataclass(frozen=True)
@@ -71,3 +79,17 @@ class DftArtifact:
     object_key: str
     uploaded_by_user_id: UUID
     created_at: datetime
+
+
+@dataclass(frozen=True)
+class DftRelease:
+    """An immutable publication of a DFT run's evidence and bundle."""
+
+    id: UUID
+    run_id: UUID
+    evidence: dict
+    bundle_object_key: str
+    bundle_sha256: str
+    bundle_size_bytes: int
+    published_by_user_id: UUID
+    published_at: datetime

@@ -14,6 +14,8 @@ from services.dft_service.settings import (
     AUTH_ALGORITHM,
     AUTH_SECRET_KEY,
     DFT_MAX_ARTIFACT_BYTES,
+    DFT_MAX_BUNDLE_BYTES,
+    DFT_MAX_UNCOMPRESSED_BYTES,
 )
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -37,6 +39,22 @@ def get_max_artifact_bytes() -> int:
 
 
 MaxArtifactBytesDep = Annotated[int, Depends(get_max_artifact_bytes)]
+
+
+def get_max_bundle_bytes() -> int:
+    """Return the byte cap applied to a published deliverable bundle."""
+    return DFT_MAX_BUNDLE_BYTES
+
+
+MaxBundleBytesDep = Annotated[int, Depends(get_max_bundle_bytes)]
+
+
+def get_max_uncompressed_bytes() -> int:
+    """Return the byte cap applied to an extracted upstream bundle."""
+    return DFT_MAX_UNCOMPRESSED_BYTES
+
+
+MaxUncompressedBytesDep = Annotated[int, Depends(get_max_uncompressed_bytes)]
 
 
 def get_current_user_id(

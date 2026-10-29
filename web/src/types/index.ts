@@ -91,7 +91,8 @@ export type DeliverableKind =
   | "RTL_REVISION"
   | "HDL_REVISION"
   | "DV_RESULT"
-  | "SYNTHESIS_RESULT";
+  | "SYNTHESIS_RESULT"
+  | "DFT_RESULT";
 
 export interface DeliverableEvidenceJob {
   job_type: JobType;
@@ -132,9 +133,18 @@ export interface DeliverableEvidence {
   };
   counts?: { total: number; passed: number; failed: number };
   metrics?: SynthesisMetrics;
+  summary?: DftSummary;
   tests?: DvEvidenceTest[];
   jobs?: DeliverableEvidenceJob[];
   artifacts?: DeliverableEvidenceArtifact[];
+}
+
+export interface DftSummary {
+  scan_chains?: number | null;
+  coverage?: number | null;
+  patterns?: number | null;
+  tool?: string | null;
+  [key: string]: unknown;
 }
 
 export interface SynthesisMetrics {
@@ -479,6 +489,61 @@ export interface SynthesisArtifact {
   size_bytes: number;
   sha256: string;
   created_at: string;
+}
+
+export type DftRunStatus =
+  | "DRAFT"
+  | "RUNNING"
+  | "SUCCEEDED"
+  | "FAILED"
+  | "CANCELLED";
+
+export type DftArtifactKind =
+  | "SCAN_REPORT"
+  | "COVERAGE"
+  | "ATPG"
+  | "LOG"
+  | "OTHER";
+
+export interface DftRun {
+  id: string;
+  project_id: string;
+  handoff_id: string;
+  deliverable_id: string;
+  status: DftRunStatus;
+  summary: DftSummary | null;
+  error_message: string | null;
+  version: number;
+  bundle_key: string | null;
+  bundle_sha256: string | null;
+  bundle_size_bytes: number | null;
+  created_by_user_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DftArtifact {
+  id: string;
+  run_id: string;
+  kind: DftArtifactKind;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+  sha256: string;
+  uploaded_by_user_id: string;
+  created_at: string;
+}
+
+export interface CreateDftRunInput {
+  project_id: string;
+  handoff_id: string;
+  deliverable_id: string;
+}
+
+export interface UpdateDftRunInput {
+  status?: DftRunStatus;
+  summary?: DftSummary;
+  error_message?: string;
 }
 
 export type FlowStageName =

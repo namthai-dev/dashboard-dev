@@ -987,3 +987,80 @@ def _create_handoff_for_project(
     )
     assert response.status_code == 201
     return response.json()
+
+
+def dft_envelope(
+    project_id: UUID,
+    deliverable_id: UUID,
+    *,
+    summary: dict | None = None,
+) -> dict:
+    """Build a structurally valid DFT_RESULT envelope."""
+    return {
+        "contract_version": 1,
+        "deliverable_kind": "DFT_RESULT",
+        "deliverable_id": str(deliverable_id),
+        "project_id": str(project_id),
+        "produced_by_stage": "DFT",
+        "produced_by_service": "dft_service",
+        "source_revision_id": str(uuid4()),
+        "evidence": {
+            "policy": {"required_run_status": "SUCCEEDED"},
+            "run": {"run_id": str(uuid4())},
+            "summary": summary
+            if summary is not None
+            else {"scan_chains": 4, "coverage": 0.98, "patterns": 1200, "tool": "Tessent"},
+            "artifacts": [],
+        },
+        "bundle": {
+            "object_key": f"deliverables/{deliverable_id}/bundle.zip",
+            "sha256": "d" * 64,
+            "size_bytes": 2048,
+            "content_type": "application/zip",
+        },
+        "created_by_user_id": str(SUBMITTER_ID),
+        "created_at": "2026-10-29T12:00:00Z",
+    }
+
+
+def test_create_dft_result_handoff_keeps_summary(client, headers) -> None:
+    project_id = uuid4()
+    deliverable_id = uuid4()
+
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "deliverable_kind": "DFT_RESULT",
+            "deliverable_id": str(deliverable_id),
+            "project_id": str(project_id),
+            "stage": "STA",
+            "receiver_user_id": str(RECEIVER_ID),
+            "deliverable": dft_envelope(project_id, deliverable_id),
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 201
+    assert response.json()["deliverable"]["evidence"]["summary"]["scan_chains"] == 4
+
+
+def test_dft_result_without_summary_is_422(client, headers) -> None:
+    project_id = uuid4()
+    deliverable_id = uuid4()
+    payload = dft_envelope(project_id, deliverable_id)
+    payload["evidence"]["summary"] = "missing"
+
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "deliverable_kind": "DFT_RESULT",
+            "deliverable_id": str(deliverable_id),
+            "project_id": str(project_id),
+            "stage": "STA",
+            "receiver_user_id": str(RECEIVER_ID),
+            "deliverable": payload,
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 422
