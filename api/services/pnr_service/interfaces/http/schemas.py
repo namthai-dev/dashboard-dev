@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from services.pnr_service.domains.entities import RunStatus
+from services.pnr_service.domains.entities import ArtifactKind, RunStatus
 
 
 class PnrRunCreate(BaseModel):
@@ -27,6 +27,30 @@ class PnrRunResponse(BaseModel):
     metrics: dict | None = Field(default=None)
     error_message: str | None
     version: int
+    bundle_key: str | None
+    bundle_sha256: str | None
+    bundle_size_bytes: int | None
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
+
+
+class PnrPrepareRequest(BaseModel):
+    """The accepted STA deliverable envelope to place and route."""
+
+    deliverable: dict
+
+
+class PnrArtifactResponse(BaseModel):
+    """Public representation of an artifact a PnR run produced."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    run_id: UUID
+    kind: ArtifactKind
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    created_at: datetime

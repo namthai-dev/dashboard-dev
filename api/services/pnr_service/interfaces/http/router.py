@@ -1,12 +1,24 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import BinaryIO
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
+from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
 from services.pnr_service.apps.errors import (
+    BundleIntegrityError,
+    DeliverableRejected,
     PnrRunNotCancellable,
     PnrRunNotFound,
+    PnrRunNotPreparable,
+    QueueUnavailable,
+    StorageFailure,
+)
+from services.pnr_service.apps.prepare import (
+    prepare_run as prepare_run_use_case,
 )
 from services.pnr_service.apps.runs import (
     cancel_run as cancel_run_use_case,
@@ -23,8 +35,12 @@ from services.pnr_service.apps.runs import (
 from services.pnr_service.interfaces.http.dependencies import (
     CurrentUserId,
     PnrRunRepositoryDep,
+    PnrStorageDep,
+    RunQueueDep,
 )
 from services.pnr_service.interfaces.http.schemas import (
+    PnrArtifactResponse,
+    PnrPrepareRequest,
     PnrRunCreate,
     PnrRunResponse,
 )
@@ -37,7 +53,29 @@ _ERRORS: dict[type[Exception], tuple[int, str]] = {
         status.HTTP_409_CONFLICT,
         "Run cannot be cancelled",
     ),
+    PnrRunNotPreparable: (
+        status.HTTP_409_CONFLICT,
+        "Run cannot be prepared",
+    ),
+    DeliverableRejected: (
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "Invalid deliverable envelope",
+    ),
+    BundleIntegrityError: (
+        status.HTTP_409_CONFLICT,
+        "Deliverable bundle rejected",
+    ),
+    QueueUnavailable: (
+        status.HTTP_502_BAD_GATEWAY,
+        "Job queue unavailable",
+    ),
+    StorageFailure: (
+        status.HTTP_502_BAD_GATEWAY,
+        "Storage unavailable",
+    ),
 }
+
+_DETAILED_ERRORS = (BundleIntegrityError,)
 
 
 @contextmanager
@@ -47,6 +85,8 @@ def _translate_errors() -> Iterator[None]:
         yield
     except tuple(_ERRORS) as error:
         status_code, detail = _ERRORS[type(error)]
+        if isinstance(error, _DETAILED_ERRORS):
+            detail = str(error)
         raise HTTPException(status_code=status_code, detail=detail) from error
 
 
@@ -102,3 +142,71 @@ async def cancel_run(
     with _translate_errors():
         run = await cancel_run_use_case(repository, run_id)
     return PnrRunResponse.model_validate(run)
+
+
+@router.post("/runs/{run_id}/prepare", response_model=PnrRunResponse)
+async def prepare_run(
+    run_id: UUID,
+    payload: PnrPrepareRequest,
+    repository: PnrRunRepositoryDep,
+    queue: RunQueueDep,
+    current_user_id: CurrentUserId,
+) -> PnrRunResponse:
+    """Record a run's accepted STA bundle reference and queue it; idempotent."""
+    with _translate_errors():
+        await prepare_run_use_case(repository, queue, run_id, payload.deliverable)
+        run = await get_run_use_case(repository, run_id)
+    return PnrRunResponse.model_validate(run)
+
+
+@router.get(
+    "/runs/{run_id}/artifacts", response_model=list[PnrArtifactResponse]
+)
+async def list_run_artifacts(
+    run_id: UUID,
+    repository: PnrRunRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> list[PnrArtifactResponse]:
+    """Return a run's stored artifacts."""
+    with _translate_errors():
+        await get_run_use_case(repository, run_id)
+    artifacts = await repository.artifacts_for_run(run_id)
+    return [
+        PnrArtifactResponse.model_validate(artifact) for artifact in artifacts
+    ]
+
+
+def _content_disposition(filename: str) -> str:
+    """Build a Latin-1-safe Content-Disposition with an RFC 5987 UTF-8 filename."""
+    fallback = filename.encode("ascii", "ignore").decode()
+    fallback = (
+        fallback.replace('"', "").replace("\r", "").replace("\n", "").strip()
+        or "artifact"
+    )
+    return (
+        f'attachment; filename="{fallback}"; '
+        f"filename*=UTF-8''{quote(filename, safe='')}"
+    )
+
+
+@router.get("/run-artifacts/{artifact_id}/download")
+async def download_artifact(
+    artifact_id: UUID,
+    repository: PnrRunRepositoryDep,
+    storage: PnrStorageDep,
+    current_user_id: CurrentUserId,
+) -> StreamingResponse:
+    """Stream a PnR run artifact as an attachment."""
+    artifact = await repository.get_artifact(artifact_id)
+    if artifact is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Artifact not found"
+        )
+    stream: BinaryIO = await run_in_threadpool(
+        storage.open, artifact.object_key
+    )
+    return StreamingResponse(
+        stream,
+        media_type=artifact.content_type,
+        headers={"Content-Disposition": _content_disposition(artifact.filename)},
+    )
