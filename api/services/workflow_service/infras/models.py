@@ -20,7 +20,9 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 _STATUS_VALUES = "'DRAFT', 'SUBMITTED', 'ACCEPTED', 'REJECTED', 'CANCELLED'"
 _EVENT_TYPES = "'CREATED', 'SUBMITTED', 'ACCEPTED', 'REJECTED', 'CANCELLED'"
-_DELIVERABLE_KINDS = "'RTL_REVISION', 'HDL_REVISION', 'DV_RESULT'"
+_DELIVERABLE_KINDS = (
+    "'RTL_REVISION', 'HDL_REVISION', 'DV_RESULT', 'SYNTHESIS_RESULT'"
+)
 
 
 class Base(DeclarativeBase):

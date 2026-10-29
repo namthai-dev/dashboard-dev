@@ -87,7 +87,11 @@ export type HandoffEventType =
   | "REJECTED"
   | "CANCELLED";
 
-export type DeliverableKind = "RTL_REVISION" | "HDL_REVISION" | "DV_RESULT";
+export type DeliverableKind =
+  | "RTL_REVISION"
+  | "HDL_REVISION"
+  | "DV_RESULT"
+  | "SYNTHESIS_RESULT";
 
 export interface DeliverableEvidenceJob {
   job_type: JobType;
@@ -127,9 +131,17 @@ export interface DeliverableEvidence {
     bundle_sha256: string;
   };
   counts?: { total: number; passed: number; failed: number };
+  metrics?: SynthesisMetrics;
   tests?: DvEvidenceTest[];
   jobs?: DeliverableEvidenceJob[];
   artifacts?: DeliverableEvidenceArtifact[];
+}
+
+export interface SynthesisMetrics {
+  cells: number | null;
+  wires: number | null;
+  area?: number | null;
+  warnings: number;
 }
 
 export interface DvEvidenceTest {
@@ -426,6 +438,45 @@ export interface DvPrepareResult {
   run: DvRun;
   tests: DvTest[];
   compile_inputs: string[];
+}
+
+export type SynthesisRunStatus = JobStatus;
+export type SynthesisArtifactKind = "LOG" | "NETLIST" | "SCHEMATIC";
+
+export interface SynthesisRun {
+  id: string;
+  project_id: string;
+  handoff_id: string;
+  deliverable_id: string;
+  top_module: string;
+  status: SynthesisRunStatus;
+  metrics: SynthesisMetrics | null;
+  error_message: string | null;
+  version: number;
+  bundle_key: string | null;
+  bundle_sha256: string | null;
+  bundle_size_bytes: number | null;
+  created_by_user_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateSynthesisRunInput {
+  project_id: string;
+  handoff_id: string;
+  deliverable_id: string;
+  top_module: string;
+}
+
+export interface SynthesisArtifact {
+  id: string;
+  run_id: string;
+  kind: SynthesisArtifactKind;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+  sha256: string;
+  created_at: string;
 }
 
 export interface WaveformSignal {

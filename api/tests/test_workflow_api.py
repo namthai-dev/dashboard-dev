@@ -794,3 +794,82 @@ def test_dv_result_with_unfinished_test_is_422(client, headers) -> None:
     )
 
     assert response.status_code == 422
+
+
+def synthesis_envelope(
+    project_id: UUID,
+    deliverable_id: UUID,
+    *,
+    metrics: dict | None = None,
+) -> dict:
+    """Build a structurally valid SYNTHESIS_RESULT envelope."""
+    return {
+        "contract_version": 1,
+        "deliverable_kind": "SYNTHESIS_RESULT",
+        "deliverable_id": str(deliverable_id),
+        "project_id": str(project_id),
+        "produced_by_stage": "SYNTHESIS",
+        "produced_by_service": "synthesis_service",
+        "source_revision_id": str(uuid4()),
+        "evidence": {
+            "policy": {"required_run_status": "SUCCEEDED"},
+            "run": {"run_id": str(uuid4()), "top_module": "counter"},
+            "metrics": (
+                {"cells": 10, "wires": 12, "area": 34.56, "warnings": 1}
+                if metrics is None
+                else metrics
+            ),
+            "artifacts": [],
+        },
+        "bundle": {
+            "object_key": f"deliverables/{deliverable_id}/bundle.zip",
+            "sha256": "c" * 64,
+            "size_bytes": 4096,
+            "content_type": "application/zip",
+        },
+        "created_by_user_id": str(SUBMITTER_ID),
+        "created_at": "2026-10-29T12:00:00Z",
+    }
+
+
+def test_create_synthesis_result_handoff_keeps_metrics(client, headers) -> None:
+    project_id = uuid4()
+    deliverable_id = uuid4()
+
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "deliverable_kind": "SYNTHESIS_RESULT",
+            "deliverable_id": str(deliverable_id),
+            "project_id": str(project_id),
+            "receiver_user_id": str(RECEIVER_ID),
+            "deliverable": synthesis_envelope(project_id, deliverable_id),
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["deliverable_kind"] == "SYNTHESIS_RESULT"
+    assert body["deliverable"]["evidence"]["metrics"]["cells"] == 10
+
+
+def test_synthesis_result_without_metrics_is_422(client, headers) -> None:
+    project_id = uuid4()
+    deliverable_id = uuid4()
+    payload = synthesis_envelope(project_id, deliverable_id)
+    payload["evidence"]["metrics"] = "missing"
+
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "deliverable_kind": "SYNTHESIS_RESULT",
+            "deliverable_id": str(deliverable_id),
+            "project_id": str(project_id),
+            "receiver_user_id": str(RECEIVER_ID),
+            "deliverable": payload,
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 422

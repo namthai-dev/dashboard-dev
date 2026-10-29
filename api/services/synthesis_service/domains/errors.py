@@ -28,3 +28,7 @@ class QueueUnavailable(Exception):
 
 class ToolTimeout(Exception):
     """Raised when a synthesis tool exceeds its wall-clock limit."""
+
+
+class RunNotPublishable(Exception):
+    """Raised when a run has no successful result to publish."""
