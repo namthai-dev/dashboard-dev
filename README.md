@@ -331,6 +331,29 @@ SystemVerilog files use the legacy `verilog` stream mode, which carries the IEEE
 keywords. Saves carry the file's `version`; a stale save returns 409 and the UI surfaces
 the conflict banner.
 
+## Deliverables and stage handoffs
+
+Stages exchange immutable deliverables rather than live service calls. Every stage
+service (DV, synthesis, DFT, STA, PnR, signoff) follows this contract:
+
+- The producing service publishes a release and writes one ZIP bundle to the shared
+  MinIO bucket under `deliverables/{deliverable_id}/bundle.zip`. The bundle contains
+  `deliverable.json`, `SHA256SUMS`, a generated `project.yaml`, `src/` with the
+  revision sources, and `artifacts/<JOB_TYPE>/<artifact_id>/<filename>`.
+- The envelope carries `contract_version`, `deliverable_kind`, `deliverable_id`,
+  `project_id`, `produced_by_stage`, `source_revision_id`, `evidence`, and `bundle`
+  (object key, SHA-256, and size).
+- `workflow_service` stores the envelope verbatim on the handoff and validates its
+  structure only. It never resolves the envelope or calls the producer.
+- A stage service receives the envelope at run intake. Its worker downloads the
+  bundle, verifies the SHA-256, validates every extracted path, and then runs the tool.
+
+`HDL_REVISION` (an `hdl_service` release) is the canonical executable-RTL deliverable.
+`RTL_REVISION` (an `rtl_service` Git revision) remains for externally recorded work.
+The envelope, bundle layout, data model, and repeated stage-service pattern are
+specified in `docs/superpowers/specs/2026-10-29-deliverable-contract-design.md`;
+publication lands with issue #18.
+
 ## Cross-service references
 
 Services reference each other's records by opaque UUIDs. A project, module, revision, or

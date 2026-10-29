@@ -94,8 +94,25 @@ Service boundaries are strict:
 - Do not import another service's internal code.
 - Do not read or write another service's tables.
 - Each service owns its data and exposes APIs or publishes events.
-- Communicate across services with asynchronous pub/sub events only.
+- Communicate across services with asynchronous events or opaque deliverable
+  envelopes; never with synchronous cross-service calls.
 - Run long-running EDA jobs in background workers, never inside HTTP request handlers.
+
+### Deliverables and stage services
+
+- `hdl_service` publishes the canonical executable-RTL deliverable as an immutable
+  release with a MinIO bundle. `rtl_service` revisions remain for externally recorded
+  Git work; the two coexist behind one envelope.
+- `workflow_service` stores an opaque envelope (`deliverable_kind`, `deliverable_id`,
+  `project_id`, `evidence`, `bundle`) and never resolves it.
+- A stage service receives the envelope at run intake, then reads the bundle from the
+  shared `deliverables/` MinIO namespace and verifies its SHA-256. It never calls the
+  producer synchronously or reads the producer's schema.
+- New stage services follow the documented pattern: own schema and migrations, copied
+  JWT dependency and MinIO adapter, per-stage Redis queue, arq worker, and Compose
+  worker service.
+- The envelope, bundle layout, and full stage-service pattern are specified in
+  `docs/superpowers/specs/2026-10-29-deliverable-contract-design.md`.
 
 ## Database and Migrations
 
