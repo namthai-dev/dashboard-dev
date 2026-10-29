@@ -481,6 +481,47 @@ export interface SynthesisArtifact {
   created_at: string;
 }
 
+export type FlowStageName =
+  | "RTL"
+  | "DV"
+  | "SYNTHESIS"
+  | "DFT"
+  | "STA"
+  | "PNR"
+  | "SIGNOFF";
+
+export type FlowStageStatus =
+  | "NOT_STARTED"
+  | "IN_PROGRESS"
+  | "SUCCEEDED"
+  | "BLOCKED";
+
+export interface FlowStageConfig {
+  stage: FlowStageName;
+  requires: FlowStageName[];
+}
+
+export interface ProjectFlow {
+  project_id: string;
+  stages: FlowStageConfig[];
+  version: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface FlowStageState {
+  stage: FlowStageName;
+  status: FlowStageStatus;
+  blockers: string[];
+  handoff_id: string | null;
+}
+
+export interface ProjectFlowStatus {
+  project_id: string;
+  version: number;
+  stages: FlowStageState[];
+}
+
 export interface WaveformSignal {
   id: string;
   name: string;

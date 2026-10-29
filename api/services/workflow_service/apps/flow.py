@@ -4,8 +4,7 @@ from services.workflow_service.apps.errors import InvalidFlow
 from services.workflow_service.apps.ports import FlowRepository, HandoffRepository
 from services.workflow_service.domains.stages import (
     Flow,
-    Stage,
-    StageStatus,
+    StageState,
     default_stages,
     flow_status,
     parse_stages,
@@ -42,7 +41,7 @@ async def get_flow_status(
     flow_repository: FlowRepository,
     handoff_repository: HandoffRepository,
     project_id: UUID,
-) -> tuple[Flow, list[tuple[Stage, StageStatus, list[str]]]]:
+) -> tuple[Flow, list[StageState]]:
     """Return a project's flow and each stage's derived status."""
     flow = await get_flow(flow_repository, project_id)
     handoffs = await handoff_repository.list_for_project(project_id)

@@ -141,6 +141,7 @@ class FlowStageStatusResponse(BaseModel):
     stage: str
     status: str
     blockers: list[str]
+    handoff_id: UUID | None
 
 
 class FlowStatusResponse(BaseModel):
