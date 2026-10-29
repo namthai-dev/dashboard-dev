@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { EmptyState } from "../EmptyState";
 import { StatusBadge } from "../StatusBadge";
 import { Button } from "../ui/button";
+import { ProjectFlowPanel } from "./ProjectFlowPanel";
 import { useApiQuery } from "../../hooks/useApiQuery";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { getUsers } from "../../services/users";
@@ -76,6 +77,8 @@ export function ProjectOverview({
           </div>
         </dl>
       </section>
+
+      <ProjectFlowPanel projectId={project.id} />
 
       <section aria-labelledby="project-workspaces-title">
         <h2 className="section-title" id="project-workspaces-title">

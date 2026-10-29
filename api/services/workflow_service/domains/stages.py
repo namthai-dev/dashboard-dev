@@ -192,9 +192,17 @@ def gate_problems(
     return problems
 
 
-def flow_status(
-    flow: list[FlowStage], handoffs: list
-) -> list[tuple[Stage, StageStatus, list[str]]]:
+@dataclass(frozen=True)
+class StageState:
+    """A stage's derived status, blockers, and most recent handoff."""
+
+    stage: Stage
+    status: StageStatus
+    blockers: list[str]
+    handoff_id: UUID | None
+
+
+def flow_status(flow: list[FlowStage], handoffs: list) -> list[StageState]:
     """Derive each stage's status from the handoffs recorded for the project."""
     accepted = {
         KIND_STAGES[handoff.deliverable_kind.value]
@@ -206,22 +214,31 @@ def flow_status(
         for handoff in handoffs
         if handoff.status.value in ("DRAFT", "SUBMITTED")
     }
+    latest: dict[Stage, UUID] = {}
+    for handoff in sorted(handoffs, key=lambda item: item.updated_at):
+        latest[KIND_STAGES[handoff.deliverable_kind.value]] = handoff.id
 
     results = []
     for item in flow:
-        if item.stage in accepted:
-            results.append((item.stage, StageStatus.SUCCEEDED, []))
-            continue
-        if item.stage in active:
-            results.append((item.stage, StageStatus.IN_PROGRESS, []))
-            continue
         blockers = [
             f"{dependency.value} has no accepted handoff"
             for dependency in item.requires
             if dependency not in accepted
         ]
-        if blockers:
-            results.append((item.stage, StageStatus.BLOCKED, blockers))
+        if item.stage in accepted:
+            status = StageStatus.SUCCEEDED
+        elif item.stage in active:
+            status = StageStatus.IN_PROGRESS
+        elif blockers:
+            status = StageStatus.BLOCKED
         else:
-            results.append((item.stage, StageStatus.NOT_STARTED, []))
+            status = StageStatus.NOT_STARTED
+        results.append(
+            StageState(
+                stage=item.stage,
+                status=status,
+                blockers=blockers if status is StageStatus.BLOCKED else [],
+                handoff_id=latest.get(item.stage),
+            )
+        )
     return results

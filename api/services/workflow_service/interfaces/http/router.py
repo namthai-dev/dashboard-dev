@@ -319,8 +319,11 @@ async def get_project_flow_status(
         version=flow.version,
         stages=[
             FlowStageStatusResponse(
-                stage=stage.value, status=status.value, blockers=blockers
+                stage=state.stage.value,
+                status=state.status.value,
+                blockers=state.blockers,
+                handoff_id=state.handoff_id,
             )
-            for stage, status, blockers in stages
+            for state in stages
         ],
     )
