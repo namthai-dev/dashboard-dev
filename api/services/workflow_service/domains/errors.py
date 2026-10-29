@@ -47,3 +47,19 @@ class InvalidFlow(Exception):
     def __init__(self, problems: list[str]) -> None:
         super().__init__(", ".join(problems))
         self.problems = problems
+
+
+class InvalidHandoffGate(Exception):
+    """Raised when a handoff violates the project flow at creation."""
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__(", ".join(problems))
+        self.problems = problems
+
+
+class HandoffGateBlocked(Exception):
+    """Raised when a stored handoff no longer satisfies the flow's gates."""
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__(", ".join(problems))
+        self.problems = problems

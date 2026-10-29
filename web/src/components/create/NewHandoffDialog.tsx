@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { nextStage } from "../../lib/deliverableStages";
 import { useMutation } from "../../hooks/useMutation";
 import { ApiError } from "../../services/http";
 import { createHandoff } from "../../services/handoffs";
@@ -53,6 +54,7 @@ export function NewHandoffDialog({
       deliverable_kind: deliverableKind,
       deliverable_id: deliverableId,
       project_id: projectId,
+      stage: nextStage(deliverableKind),
       deliverable,
       ...input,
     }),

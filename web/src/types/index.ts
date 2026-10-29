@@ -190,6 +190,7 @@ export interface Handoff {
   id: string;
   deliverable_kind: DeliverableKind;
   deliverable_id: string;
+  stage: string | null;
   revision_id: string | null;
   project_id: string | null;
   deliverable: Partial<DeliverableEnvelope>;
@@ -234,6 +235,7 @@ export interface CreateHandoffInput {
   deliverable_kind: DeliverableKind;
   deliverable_id: string;
   project_id: string;
+  stage: string;
   deliverable: Partial<DeliverableEnvelope>;
   receiver_user_id: string;
   note?: string | null;

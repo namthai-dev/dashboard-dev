@@ -9,15 +9,20 @@ from services.workflow_service.apps.errors import (
     CommentRequired,
     HandoffActorNotAllowed,
     HandoffForbidden,
+    HandoffGateBlocked,
     HandoffNotFound,
     IncompleteDeliverable,
     InvalidDeliverable,
     InvalidFlow,
+    InvalidHandoffGate,
     InvalidHandoffTransition,
     SelfHandoff,
 )
 from services.workflow_service.apps.flow import (
     get_flow as get_flow_use_case,
+)
+from services.workflow_service.apps.flow import (
+    get_flow_status as get_flow_status_use_case,
 )
 from services.workflow_service.apps.flow import (
     set_flow as set_flow_use_case,
@@ -51,6 +56,8 @@ from services.workflow_service.interfaces.http.dependencies import (
 )
 from services.workflow_service.interfaces.http.schemas import (
     FlowResponse,
+    FlowStageStatusResponse,
+    FlowStatusResponse,
     FlowUpdate,
     HandoffActionRequest,
     HandoffCreate,
@@ -93,7 +100,17 @@ _ERRORS: dict[type[Exception], tuple[int, str]] = {
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         "Invalid flow configuration",
     ),
+    InvalidHandoffGate: (
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "Handoff violates the project flow",
+    ),
+    HandoffGateBlocked: (
+        status.HTTP_409_CONFLICT,
+        "Handoff no longer satisfies the project flow",
+    ),
 }
+
+_DETAILED_ERRORS = (InvalidFlow, InvalidHandoffGate, HandoffGateBlocked)
 
 
 @contextmanager
@@ -103,7 +120,7 @@ def _translate_errors() -> Iterator[None]:
         yield
     except tuple(_ERRORS) as error:
         status_code, detail = _ERRORS[type(error)]
-        if isinstance(error, InvalidFlow):
+        if isinstance(error, _DETAILED_ERRORS):
             detail = str(error)
         raise HTTPException(status_code=status_code, detail=detail) from error
 
@@ -127,14 +144,17 @@ def _to_detail(
 async def create_handoff(
     payload: HandoffCreate,
     repository: HandoffRepositoryDep,
+    flow_repository: FlowRepositoryDep,
     current_user_id: CurrentUserId,
 ) -> HandoffDetailResponse:
     """Create a DRAFT handoff sent by the signed-in user."""
     with _translate_errors():
         handoff, events = await create_handoff_use_case(
             repository,
+            flow_repository,
             payload.deliverable_kind,
             payload.deliverable_id,
+            payload.stage,
             payload.project_id,
             payload.deliverable,
             payload.receiver_user_id,
@@ -179,6 +199,7 @@ async def get_handoff(
 async def submit_handoff(
     handoff_id: UUID,
     repository: HandoffRepositoryDep,
+    flow_repository: FlowRepositoryDep,
     current_user_id: CurrentUserId,
     payload: HandoffActionRequest | None = None,
 ) -> HandoffDetailResponse:
@@ -186,6 +207,7 @@ async def submit_handoff(
     with _translate_errors():
         handoff, events = await submit_handoff_use_case(
             repository,
+            flow_repository,
             handoff_id,
             current_user_id,
             payload.comment if payload is not None else None,
@@ -197,6 +219,7 @@ async def submit_handoff(
 async def accept_handoff(
     handoff_id: UUID,
     repository: HandoffRepositoryDep,
+    flow_repository: FlowRepositoryDep,
     current_user_id: CurrentUserId,
     payload: HandoffActionRequest | None = None,
 ) -> HandoffDetailResponse:
@@ -204,6 +227,7 @@ async def accept_handoff(
     with _translate_errors():
         handoff, events = await accept_handoff_use_case(
             repository,
+            flow_repository,
             handoff_id,
             current_user_id,
             payload.comment if payload is not None else None,
@@ -216,12 +240,17 @@ async def reject_handoff(
     handoff_id: UUID,
     payload: HandoffRejectRequest,
     repository: HandoffRepositoryDep,
+    flow_repository: FlowRepositoryDep,
     current_user_id: CurrentUserId,
 ) -> HandoffDetailResponse:
     """Reject a SUBMITTED handoff with a required comment."""
     with _translate_errors():
         handoff, events = await reject_handoff_use_case(
-            repository, handoff_id, current_user_id, payload.comment
+            repository,
+            flow_repository,
+            handoff_id,
+            current_user_id,
+            payload.comment,
         )
     return _to_detail(handoff, events)
 
@@ -230,6 +259,7 @@ async def reject_handoff(
 async def cancel_handoff(
     handoff_id: UUID,
     repository: HandoffRepositoryDep,
+    flow_repository: FlowRepositoryDep,
     current_user_id: CurrentUserId,
     payload: HandoffActionRequest | None = None,
 ) -> HandoffDetailResponse:
@@ -237,6 +267,7 @@ async def cancel_handoff(
     with _translate_errors():
         handoff, events = await cancel_handoff_use_case(
             repository,
+            flow_repository,
             handoff_id,
             current_user_id,
             payload.comment if payload is not None else None,
@@ -268,3 +299,28 @@ async def set_project_flow(
             repository, project_id, [stage.model_dump() for stage in payload.stages]
         )
     return FlowResponse.model_validate(flow)
+
+
+@router.get(
+    "/projects/{project_id}/flow/status", response_model=FlowStatusResponse
+)
+async def get_project_flow_status(
+    project_id: UUID,
+    flow_repository: FlowRepositoryDep,
+    repository: HandoffRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> FlowStatusResponse:
+    """Derive each stage's status from the project's recorded handoffs."""
+    flow, stages = await get_flow_status_use_case(
+        flow_repository, repository, project_id
+    )
+    return FlowStatusResponse(
+        project_id=project_id,
+        version=flow.version,
+        stages=[
+            FlowStageStatusResponse(
+                stage=stage.value, status=status.value, blockers=blockers
+            )
+            for stage, status, blockers in stages
+        ],
+    )

@@ -8,6 +8,7 @@ from services.workflow_service.domains.errors import (
     HandoffActorNotAllowed,
     InvalidHandoffTransition,
 )
+from services.workflow_service.domains.stages import Stage
 
 
 class HandoffStatus(StrEnum):
@@ -55,6 +56,7 @@ class Handoff:
     id: UUID
     deliverable_kind: DeliverableKind
     deliverable_id: UUID
+    stage: Stage | None
     project_id: UUID | None
     deliverable: dict
     submitter_user_id: UUID

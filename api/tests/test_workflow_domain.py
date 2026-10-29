@@ -29,6 +29,7 @@ def make_handoff(status: HandoffStatus) -> Handoff:
         id=HANDOFF_ID,
         deliverable_kind=DeliverableKind.RTL_REVISION,
         deliverable_id=REVISION_ID,
+        stage=None,
         project_id=uuid4(),
         deliverable={},
         submitter_user_id=SUBMITTER_ID,
@@ -97,3 +98,38 @@ def test_reject_requires_a_comment() -> None:
     handoff = make_handoff(HandoffStatus.SUBMITTED)
     with pytest.raises(CommentRequired):
         plan_transition(handoff, HandoffAction.REJECT, handoff.receiver_user_id, "   ")
+
+
+def test_gate_rejects_an_unpublished_deliverable() -> None:
+    from services.workflow_service.domains.stages import (
+        Stage,
+        default_stages,
+        gate_problems,
+    )
+
+    problems = gate_problems(
+        default_stages(),
+        "DV_RESULT",
+        Stage.SYNTHESIS,
+        {"evidence": {"tests": [{"name": "counter_tb", "status": "PASS"}]}},
+    )
+
+    assert problems == ["deliverable is not published"]
+
+
+def test_gate_rejects_missing_evidence_sections() -> None:
+    from services.workflow_service.domains.stages import (
+        Stage,
+        default_stages,
+        gate_problems,
+    )
+
+    problems = gate_problems(
+        default_stages(),
+        "DV_RESULT",
+        Stage.SYNTHESIS,
+        {"evidence": {"policy": {"required_test_status": "PASS"}}},
+    )
+
+    assert "DV evidence is missing run" in problems
+    assert "DV evidence is missing counts" in problems

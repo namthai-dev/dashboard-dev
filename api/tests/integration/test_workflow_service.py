@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from services.workflow_service.domains.handoff import (
+    DeliverableKind,
     Handoff,
     HandoffEvent,
     HandoffEventType,
@@ -84,7 +85,11 @@ def make_handoff(
     now = datetime.now(UTC)
     handoff = Handoff(
         id=uuid4(),
-        revision_id=revision_id,
+        deliverable_kind=DeliverableKind.RTL_REVISION,
+        deliverable_id=revision_id,
+        stage=None,
+        project_id=uuid4(),
+        deliverable={},
         submitter_user_id=submitter_user_id,
         receiver_user_id=receiver_user_id,
         status=HandoffStatus.DRAFT,

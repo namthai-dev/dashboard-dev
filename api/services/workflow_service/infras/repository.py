@@ -15,6 +15,7 @@ from services.workflow_service.domains.handoff import (
 )
 from services.workflow_service.domains.stages import (
     Flow,
+    Stage,
     parse_stages,
 )
 from services.workflow_service.infras.models import (
@@ -29,6 +30,7 @@ def _to_domain(model: HandoffModel) -> Handoff:
         id=model.id,
         deliverable_kind=DeliverableKind(model.deliverable_kind),
         deliverable_id=model.deliverable_id,
+        stage=Stage(model.stage) if model.stage is not None else None,
         project_id=model.project_id,
         deliverable=model.deliverable,
         submitter_user_id=model.submitter_user_id,
@@ -71,6 +73,7 @@ class SqlAlchemyHandoffRepository:
                 id=handoff.id,
                 deliverable_kind=handoff.deliverable_kind.value,
                 deliverable_id=handoff.deliverable_id,
+                stage=handoff.stage.value if handoff.stage is not None else None,
                 project_id=handoff.project_id,
                 deliverable=handoff.deliverable,
                 submitter_user_id=handoff.submitter_user_id,
@@ -145,6 +148,12 @@ class SqlAlchemyHandoffRepository:
             statement.order_by(
                 HandoffModel.created_at.desc(), HandoffModel.id.desc()
             )
+        )
+        return [_to_domain(model) for model in models]
+
+    async def list_for_project(self, project_id: UUID) -> list[Handoff]:
+        models = await self._session.scalars(
+            select(HandoffModel).where(HandoffModel.project_id == project_id)
         )
         return [_to_domain(model) for model in models]
 

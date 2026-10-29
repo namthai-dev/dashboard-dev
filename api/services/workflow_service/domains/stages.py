@@ -16,7 +16,30 @@ class Stage(StrEnum):
     SIGNOFF = "SIGNOFF"
 
 
+class StageStatus(StrEnum):
+    """Derived state of one stage in a project's flow."""
+
+    NOT_STARTED = "NOT_STARTED"
+    IN_PROGRESS = "IN_PROGRESS"
+    SUCCEEDED = "SUCCEEDED"
+    BLOCKED = "BLOCKED"
+
+
 _LINEAR_ORDER = list(Stage)
+
+KIND_STAGES: dict[str, Stage] = {
+    "RTL_REVISION": Stage.RTL,
+    "HDL_REVISION": Stage.RTL,
+    "DV_RESULT": Stage.DV,
+    "SYNTHESIS_RESULT": Stage.SYNTHESIS,
+}
+
+# Evidence sections each producing stage must publish with its deliverable.
+REQUIRED_EVIDENCE: dict[Stage, tuple[str, ...]] = {
+    Stage.RTL: ("policy", "revision", "jobs", "artifacts"),
+    Stage.DV: ("policy", "run", "counts", "tests"),
+    Stage.SYNTHESIS: ("policy", "run", "metrics", "artifacts"),
+}
 
 
 @dataclass(frozen=True)
@@ -134,3 +157,71 @@ def stage_entries(stages: list[FlowStage]) -> list[dict]:
         {"stage": item.stage.value, "requires": [name.value for name in item.requires]}
         for item in stages
     ]
+
+
+def gate_problems(
+    flow: list[FlowStage],
+    kind: str,
+    stage: Stage | None,
+    deliverable: dict,
+) -> list[str]:
+    """Return why a handoff violates the project's flow, or an empty list."""
+    if stage is None:
+        return ["target stage is required"]
+
+    source = KIND_STAGES[kind]
+    configured = {item.stage: item for item in flow}
+    problems = []
+    if source not in configured:
+        problems.append(f"stage {source.value} is not part of the project flow")
+    if stage not in configured:
+        return [*problems, f"stage {stage.value} is not part of the project flow"]
+    if source in configured and source not in configured[stage].requires:
+        problems.append(f"{stage.value} does not depend on {source.value}")
+
+    evidence = deliverable.get("evidence") if isinstance(deliverable, dict) else None
+    if kind == "RTL_REVISION":
+        # RTL revisions are externally recorded metadata with no evidence bundle.
+        return problems
+    if not isinstance(evidence, dict) or not evidence.get("policy"):
+        problems.append("deliverable is not published")
+        return problems
+    for key in REQUIRED_EVIDENCE[source]:
+        if key not in evidence:
+            problems.append(f"{source.value} evidence is missing {key}")
+    return problems
+
+
+def flow_status(
+    flow: list[FlowStage], handoffs: list
+) -> list[tuple[Stage, StageStatus, list[str]]]:
+    """Derive each stage's status from the handoffs recorded for the project."""
+    accepted = {
+        KIND_STAGES[handoff.deliverable_kind.value]
+        for handoff in handoffs
+        if handoff.status.value == "ACCEPTED"
+    }
+    active = {
+        KIND_STAGES[handoff.deliverable_kind.value]
+        for handoff in handoffs
+        if handoff.status.value in ("DRAFT", "SUBMITTED")
+    }
+
+    results = []
+    for item in flow:
+        if item.stage in accepted:
+            results.append((item.stage, StageStatus.SUCCEEDED, []))
+            continue
+        if item.stage in active:
+            results.append((item.stage, StageStatus.IN_PROGRESS, []))
+            continue
+        blockers = [
+            f"{dependency.value} has no accepted handoff"
+            for dependency in item.requires
+            if dependency not in accepted
+        ]
+        if blockers:
+            results.append((item.stage, StageStatus.BLOCKED, blockers))
+        else:
+            results.append((item.stage, StageStatus.NOT_STARTED, []))
+    return results

@@ -16,6 +16,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { SynthesisResultEvidence } from "../components/SynthesisResultEvidence";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { formatDate } from "../lib/format";
+import { nextStage } from "../lib/deliverableStages";
 import { createDvRun, prepareDvRun } from "../services/dv";
 import {
   acceptHandoff,
@@ -213,6 +214,7 @@ export function HandoffDetailPage() {
         deliverable_kind: data.handoff.deliverable_kind,
         deliverable_id: data.handoff.deliverable_id,
         project_id: projectId,
+        stage: data.handoff.stage ?? nextStage(data.handoff.deliverable_kind),
         deliverable: data.handoff.deliverable,
         receiver_user_id: data.handoff.receiver_user_id,
       });
