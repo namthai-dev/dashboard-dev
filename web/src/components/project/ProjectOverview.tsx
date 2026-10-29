@@ -1,15 +1,17 @@
 import { Link } from "react-router-dom";
 
 import { EmptyState } from "../EmptyState";
+import { StatusBadge } from "../StatusBadge";
 import { Button } from "../ui/button";
 import { useApiQuery } from "../../hooks/useApiQuery";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { getUsers } from "../../services/users";
-import type { Project, Workspace } from "../../types";
+import type { DvRun, Project, Workspace } from "../../types";
 
 interface ProjectOverviewProps {
   project: Project;
   workspaces: Workspace[];
+  dvRuns: DvRun[];
   moduleCount: number;
   onNewWorkspace: () => void;
 }
@@ -34,6 +36,7 @@ function lastWorkspaceUpdate(workspaces: Workspace[]): string | null {
 export function ProjectOverview({
   project,
   workspaces,
+  dvRuns,
   moduleCount,
   onNewWorkspace,
 }: ProjectOverviewProps) {
@@ -107,6 +110,51 @@ export function ProjectOverview({
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="project-dv-runs-title">
+        <h2 className="section-title" id="project-dv-runs-title">
+          Verification runs
+        </h2>
+        {dvRuns.length === 0 ? (
+          <EmptyState
+            title="No DV runs yet"
+            description="Accept an HDL deliverable handoff to start a verification run."
+          />
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Status</th>
+                  <th scope="col">Created</th>
+                  <th scope="col">
+                    <span className="visually-hidden">Open</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {dvRuns.map((run) => (
+                  <tr key={run.id}>
+                    <td>
+                      <StatusBadge status={run.status} />
+                    </td>
+                    <td>{formatDateTime(run.created_at)}</td>
+                    <td className="table__actions">
+                      <Link
+                        className="table__link"
+                        to={`/dv/runs/${run.id}`}
+                        aria-label="Open DV run"
+                      >
+                        View
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </>

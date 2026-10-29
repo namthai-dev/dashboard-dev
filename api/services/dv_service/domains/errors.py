@@ -32,3 +32,7 @@ class QueueUnavailable(Exception):
 
 class ToolTimeout(Exception):
     """Raised when a DV tool exceeds its wall-clock limit."""
+
+
+class InvalidWaveform(Exception):
+    """Raised when artifact content is not a supported VCD waveform."""

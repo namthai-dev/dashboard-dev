@@ -266,6 +266,9 @@ class FakeDvRunRepository:
         self.artifacts[artifact_id] = artifact
         return artifact
 
+    async def get_artifact(self, artifact_id: UUID) -> DvRunArtifact | None:
+        return self.artifacts.get(artifact_id)
+
 
 class FakeDvStorage:
     """In-memory object storage implementing DvStorage."""

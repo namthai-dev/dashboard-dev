@@ -27,6 +27,15 @@ class JobLimits:
 
 
 @dataclass(frozen=True)
+class WaveformLimits:
+    """Caps applied when serving a stored VCD artifact."""
+
+    max_bytes: int
+    max_signals: int
+    max_changes: int
+
+
+@dataclass(frozen=True)
 class TestExecution:
     """The outcome of compiling and simulating one testcase."""
 
@@ -106,6 +115,8 @@ class DvRunRepository(Protocol):
         sha256: str,
         object_key: str,
     ) -> DvRunArtifact: ...
+
+    async def get_artifact(self, artifact_id: UUID) -> DvRunArtifact | None: ...
 
 
 class DvStorage(Protocol):

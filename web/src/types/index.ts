@@ -364,6 +364,51 @@ export interface CreateJobInput {
   revision_id: string;
 }
 
+export type DvRunStatus = JobStatus;
+export type DvTestStatus = "PENDING" | "PASS" | "FAIL";
+export type DvArtifactKind = "LOG" | "VCD";
+
+export interface DvRun {
+  id: string;
+  project_id: string;
+  handoff_id: string;
+  deliverable_id: string;
+  status: DvRunStatus;
+  error_message: string | null;
+  version: number;
+  bundle_key: string | null;
+  bundle_sha256: string | null;
+  bundle_size_bytes: number | null;
+  created_by_user_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DvTest {
+  id: string;
+  run_id: string;
+  name: string;
+  top_module: string;
+  status: DvTestStatus;
+  exit_code: number | null;
+  log_artifact_id: string | null;
+  vcd_artifact_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateDvRunInput {
+  project_id: string;
+  handoff_id: string;
+  deliverable_id: string;
+}
+
+export interface DvPrepareResult {
+  run: DvRun;
+  tests: DvTest[];
+  compile_inputs: string[];
+}
+
 export interface WaveformSignal {
   id: string;
   name: string;

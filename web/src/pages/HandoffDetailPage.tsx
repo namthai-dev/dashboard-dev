@@ -12,6 +12,7 @@ import { ReleaseEvidence } from "../components/ReleaseEvidence";
 import { StatusBadge } from "../components/StatusBadge";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { formatDate } from "../lib/format";
+import { createDvRun, prepareDvRun } from "../services/dv";
 import {
   acceptHandoff,
   cancelHandoff,
@@ -87,6 +88,7 @@ export function HandoffDetailPage() {
   );
 
   const [pending, setPending] = useState(false);
+  const [startingRun, setStartingRun] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -223,6 +225,40 @@ export function HandoffDetailPage() {
     }
   }
 
+  async function handleStartDvRun() {
+    if (!data) {
+      return;
+    }
+
+    setActionError(null);
+    setStartingRun(true);
+    try {
+      const projectId =
+        data.handoff.project_id ?? data.revision?.project_id ?? null;
+      if (!projectId) {
+        setActionError("This handoff has no project to verify.");
+        return;
+      }
+      const run = await createDvRun({
+        project_id: projectId,
+        handoff_id: data.handoff.id,
+        deliverable_id: data.handoff.deliverable_id,
+      });
+      try {
+        await prepareDvRun(run.id, data.handoff.deliverable);
+      } catch {
+        // The run page shows the failure and its message.
+      }
+      navigate(`/dv/runs/${run.id}`);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error ? cause.message : "Something went wrong",
+      );
+    } finally {
+      setStartingRun(false);
+    }
+  }
+
   useBreadcrumbs([
     { label: "Handoffs", to: "/handoffs" },
     ...(data?.project
@@ -280,6 +316,10 @@ export function HandoffDetailPage() {
     isSubmitter &&
     (handoff.project_id !== null || revision !== null);
   const hasActions = canSubmit || canCancel || canDecide || canResubmit;
+  const canStartDvRun =
+    handoff.status === "ACCEPTED" &&
+    handoff.deliverable_kind === "HDL_REVISION" &&
+    (handoff.project_id !== null || revision !== null);
 
   const submitterEmail =
     users.get(handoff.submitter_user_id)?.email ?? "Unknown user";
@@ -297,6 +337,16 @@ export function HandoffDetailPage() {
         actions={
           <>
             <StatusBadge status={handoff.status} />
+            {canStartDvRun && (
+              <button
+                className="button button--primary button--small"
+                type="button"
+                onClick={handleStartDvRun}
+                disabled={startingRun}
+              >
+                {startingRun ? "Starting…" : "Start DV run"}
+              </button>
+            )}
             {hasActions && (
               <div className="handoff-actions">
                 {canSubmit && (
