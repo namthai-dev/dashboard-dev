@@ -6,8 +6,12 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.workflow_service.apps.ports import HandoffRepository
+from services.workflow_service.apps.ports import FlowRepository, HandoffRepository
 from services.workflow_service.infras.database import get_session
+from services.workflow_service.infras.repository import (
+    SqlAlchemyFlowRepository,
+    SqlAlchemyHandoffRepository,
+)
 from services.workflow_service.settings import AUTH_ALGORITHM, AUTH_SECRET_KEY
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -17,16 +21,20 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 def get_handoff_repository(session: SessionDep) -> HandoffRepository:
     """Build the handoff repository for a request."""
-    from services.workflow_service.infras.repository import (
-        SqlAlchemyHandoffRepository,
-    )
-
     return SqlAlchemyHandoffRepository(session)
 
 
 HandoffRepositoryDep = Annotated[
     HandoffRepository, Depends(get_handoff_repository)
 ]
+
+
+def get_flow_repository(session: SessionDep) -> FlowRepository:
+    """Build the flow repository for a request."""
+    return SqlAlchemyFlowRepository(session)
+
+
+FlowRepositoryDep = Annotated[FlowRepository, Depends(get_flow_repository)]
 
 
 def get_current_user_id(

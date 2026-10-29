@@ -13,7 +13,15 @@ from services.workflow_service.domains.handoff import (
     HandoffStatus,
     TransitionResult,
 )
-from services.workflow_service.infras.models import HandoffEventModel, HandoffModel
+from services.workflow_service.domains.stages import (
+    Flow,
+    parse_stages,
+)
+from services.workflow_service.infras.models import (
+    FlowModel,
+    HandoffEventModel,
+    HandoffModel,
+)
 
 
 def _to_domain(model: HandoffModel) -> Handoff:
@@ -192,3 +200,36 @@ class SqlAlchemyHandoffRepository:
             HandoffModel, handoff_id, populate_existing=True
         )
         return _to_domain(model)
+
+
+def _flow_to_domain(model: FlowModel) -> Flow:
+    return Flow(
+        project_id=model.project_id,
+        stages=parse_stages(model.stages),
+        version=model.version,
+        created_at=model.created_at,
+        updated_at=model.updated_at,
+    )
+
+
+class SqlAlchemyFlowRepository:
+    """PostgreSQL-backed implementation of the flow repository port."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get(self, project_id: UUID) -> Flow | None:
+        model = await self._session.get(FlowModel, project_id)
+        return _flow_to_domain(model) if model is not None else None
+
+    async def upsert(self, project_id: UUID, stages: list[dict]) -> Flow:
+        model = await self._session.get(FlowModel, project_id)
+        if model is None:
+            model = FlowModel(project_id=project_id, stages=stages, version=1)
+            self._session.add(model)
+        else:
+            model.stages = stages
+            model.version += 1
+        await self._session.commit()
+        await self._session.refresh(model)
+        return _flow_to_domain(model)

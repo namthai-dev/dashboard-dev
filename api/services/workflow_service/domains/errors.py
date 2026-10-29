@@ -39,3 +39,11 @@ class IncompleteDeliverable(Exception):
     def __init__(self, problems: list[str]) -> None:
         super().__init__(", ".join(problems))
         self.problems = problems
+
+
+class InvalidFlow(Exception):
+    """Raised when a project's stage configuration is invalid."""
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__(", ".join(problems))
+        self.problems = problems
