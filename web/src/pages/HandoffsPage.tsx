@@ -261,12 +261,23 @@ export function HandoffsPage() {
                                   : "QoR metrics"}
                               </span>
                             </span>
+                          ) : handoff.deliverable_kind === "PNR_RESULT" ? (
+                            <span className="table__stack">
+                              <span className="table__title">PnR results</span>
+                              <span className="table__meta">
+                                {handoff.deliverable.evidence?.metrics &&
+                                "die_area" in handoff.deliverable.evidence.metrics &&
+                                handoff.deliverable.evidence.metrics.die_area != null
+                                  ? `${handoff.deliverable.evidence.metrics.die_area} um²`
+                                  : "Physical results"}
+                              </span>
+                            </span>
                           ) : handoff.deliverable_kind === "STA_RESULT" ? (
                             <span className="table__stack">
                               <span className="table__title">STA results</span>
                               <span className="table__meta">
                                 {handoff.deliverable.evidence?.metrics &&
-                                "wns" in handoff.deliverable.evidence.metrics &&
+                                "violating_paths" in handoff.deliverable.evidence.metrics &&
                                 handoff.deliverable.evidence.metrics.wns != null
                                   ? `WNS ${handoff.deliverable.evidence.metrics.wns}`
                                   : "Timing reports"}

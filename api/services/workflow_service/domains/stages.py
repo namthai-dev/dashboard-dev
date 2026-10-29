@@ -34,6 +34,7 @@ KIND_STAGES: dict[str, Stage] = {
     "SYNTHESIS_RESULT": Stage.SYNTHESIS,
     "DFT_RESULT": Stage.DFT,
     "STA_RESULT": Stage.STA,
+    "PNR_RESULT": Stage.PNR,
 }
 
 # Evidence sections each producing stage must publish with its deliverable.
@@ -43,6 +44,7 @@ REQUIRED_EVIDENCE: dict[Stage, tuple[str, ...]] = {
     Stage.SYNTHESIS: ("policy", "run", "metrics", "artifacts"),
     Stage.DFT: ("policy", "run", "summary", "artifacts"),
     Stage.STA: ("policy", "run", "metrics", "artifacts"),
+    Stage.PNR: ("policy", "run", "metrics", "artifacts"),
 }
 
 

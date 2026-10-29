@@ -32,3 +32,7 @@ class ToolTimeout(Exception):
 
 class StorageFailure(Exception):
     """Raised when object storage cannot complete an operation."""
+
+
+class RunNotPublishable(Exception):
+    """Raised when a run lacks the physical results publishing requires."""

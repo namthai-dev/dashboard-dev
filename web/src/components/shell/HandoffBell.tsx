@@ -106,6 +106,8 @@ export function HandoffBell() {
                                 ? "DFT results"
                                 : handoff.deliverable_kind === "STA_RESULT"
                                   ? "STA results"
+                                  : handoff.deliverable_kind === "PNR_RESULT"
+                                    ? "PnR results"
                                 : `HDL release ${handoff.deliverable_id.slice(0, 8)}`}
                     </span>
                     <span className="bell__row-sender">

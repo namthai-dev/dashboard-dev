@@ -4,7 +4,7 @@ from typing import BinaryIO
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -15,10 +15,17 @@ from services.pnr_service.apps.errors import (
     PnrRunNotFound,
     PnrRunNotPreparable,
     QueueUnavailable,
+    RunNotPublishable,
     StorageFailure,
 )
 from services.pnr_service.apps.prepare import (
     prepare_run as prepare_run_use_case,
+)
+from services.pnr_service.apps.publish import (
+    get_release as get_release_use_case,
+)
+from services.pnr_service.apps.publish import (
+    publish_run as publish_run_use_case,
 )
 from services.pnr_service.apps.runs import (
     cancel_run as cancel_run_use_case,
@@ -34,11 +41,14 @@ from services.pnr_service.apps.runs import (
 )
 from services.pnr_service.interfaces.http.dependencies import (
     CurrentUserId,
+    MaxBundleBytesDep,
+    MaxUncompressedBytesDep,
     PnrRunRepositoryDep,
     PnrStorageDep,
     RunQueueDep,
 )
 from services.pnr_service.interfaces.http.schemas import (
+    DeliverableResponse,
     PnrArtifactResponse,
     PnrPrepareRequest,
     PnrRunCreate,
@@ -73,9 +83,13 @@ _ERRORS: dict[type[Exception], tuple[int, str]] = {
         status.HTTP_502_BAD_GATEWAY,
         "Storage unavailable",
     ),
+    RunNotPublishable: (
+        status.HTTP_409_CONFLICT,
+        "Run cannot be published",
+    ),
 }
 
-_DETAILED_ERRORS = (BundleIntegrityError,)
+_DETAILED_ERRORS = (BundleIntegrityError, RunNotPublishable)
 
 
 @contextmanager
@@ -210,3 +224,44 @@ async def download_artifact(
         media_type=artifact.content_type,
         headers={"Content-Disposition": _content_disposition(artifact.filename)},
     )
+
+
+@router.post(
+    "/runs/{run_id}/publish",
+    status_code=status.HTTP_201_CREATED,
+    response_model=DeliverableResponse,
+)
+async def publish_run(
+    run_id: UUID,
+    repository: PnrRunRepositoryDep,
+    storage: PnrStorageDep,
+    max_bundle_bytes: MaxBundleBytesDep,
+    max_uncompressed_bytes: MaxUncompressedBytesDep,
+    current_user_id: CurrentUserId,
+    response: Response,
+) -> DeliverableResponse:
+    """Publish a succeeded run as an immutable PNR_RESULT deliverable."""
+    with _translate_errors():
+        envelope, created = await publish_run_use_case(
+            repository,
+            storage,
+            run_id,
+            current_user_id,
+            max_bundle_bytes,
+            max_uncompressed_bytes,
+        )
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return DeliverableResponse.model_validate(envelope)
+
+
+@router.get("/runs/{run_id}/release", response_model=DeliverableResponse)
+async def get_run_release(
+    run_id: UUID,
+    repository: PnrRunRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> DeliverableResponse:
+    """Return a run's published PNR_RESULT envelope, or 409."""
+    with _translate_errors():
+        envelope = await get_release_use_case(repository, run_id)
+    return DeliverableResponse.model_validate(envelope)

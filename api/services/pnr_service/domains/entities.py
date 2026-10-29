@@ -68,3 +68,17 @@ class PnrRunArtifact:
     sha256: str
     object_key: str
     created_at: datetime
+
+
+@dataclass(frozen=True)
+class PnrRelease:
+    """An immutable publication of a PnR run's results and bundle."""
+
+    id: UUID
+    run_id: UUID
+    evidence: dict
+    bundle_object_key: str
+    bundle_sha256: str
+    bundle_size_bytes: int
+    published_by_user_id: UUID
+    published_at: datetime
