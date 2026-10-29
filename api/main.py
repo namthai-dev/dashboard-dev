@@ -13,6 +13,9 @@ from services.pnr_service.infras.queue import close_pnr_queue
 from services.pnr_service.interfaces.http.router import router as pnr_router
 from services.project_service.interfaces.http.router import router as project_router
 from services.rtl_service.interfaces.http.router import router as rtl_router
+from services.signoff_service.interfaces.http.router import (
+    router as signoff_router,
+)
 from services.sta_service.interfaces.http.router import router as sta_router
 from services.synthesis_service.infras.queue import close_synthesis_queue
 from services.synthesis_service.interfaces.http.router import (
@@ -50,6 +53,7 @@ def create_app() -> FastAPI:
     app.include_router(dft_router)
     app.include_router(sta_router)
     app.include_router(pnr_router)
+    app.include_router(signoff_router)
 
     @app.get("/health")
     def health() -> dict[str, str]:

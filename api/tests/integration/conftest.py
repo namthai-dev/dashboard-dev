@@ -28,6 +28,7 @@ SERVICES = (
     "dft_service",
     "sta_service",
     "pnr_service",
+    "signoff_service",
 )
 
 
