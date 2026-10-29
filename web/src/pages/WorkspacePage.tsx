@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 
 import { Banner } from "../components/Banner";
@@ -22,9 +22,16 @@ import {
   RevisionsPanel,
 } from "../components/workspace/SidePanels";
 import { WorkspaceStatusBar } from "../components/workspace/WorkspaceStatusBar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { useHotkeys } from "../hooks/useHotkeys";
 import { useResizableExplorer } from "../hooks/useResizableExplorer";
+import { useWorkspaceRun } from "../hooks/useWorkspaceRun";
 import { useWorkspaceTabs } from "../hooks/useWorkspaceTabs";
 import { ApiError } from "../services/http";
 import { listJobs } from "../services/jobs";
@@ -37,7 +44,7 @@ import {
   listRevisions,
 } from "../services/workspaces";
 import { useBreadcrumbs } from "../stores/breadcrumbs";
-import type { WorkspaceFile, WorkspaceFileKind } from "../types";
+import type { JobType, WorkspaceFile, WorkspaceFileKind } from "../types";
 
 const PANELS: WorkspacePanel[] = ["explorer", "revisions", "jobs"];
 
@@ -98,6 +105,19 @@ export function WorkspacePage() {
   const files = useMemo(() => data?.files ?? [], [data?.files]);
   const selectedDirectory =
     files.find((file) => file.id === selectedDirectoryId) ?? null;
+
+  const saveDirtyTabs = useCallback(async () => {
+    for (const fileId of dirtyIds) {
+      await tabs.save(fileId);
+    }
+  }, [dirtyIds, tabs]);
+
+  const { run, running } = useWorkspaceRun(
+    workspaceId,
+    data?.workspace ?? null,
+    data?.workspace.latest_revision?.id ?? null,
+    saveDirtyTabs,
+  );
 
   const runningJobs = (data?.jobs ?? []).filter(
     (job) => job.status === "QUEUED" || job.status === "RUNNING",
@@ -182,6 +202,19 @@ export function WorkspacePage() {
     try {
       await tabs.save(activeTab.fileId);
       setMessage("Saved.");
+    } catch (cause) {
+      setFileError(
+        cause instanceof Error ? cause.message : "Something went wrong",
+      );
+    }
+  }
+
+  async function handleRun(jobType: JobType) {
+    setFileError(null);
+    try {
+      const job = await run(jobType);
+      updateParams({ job: job.id });
+      reload();
     } catch (cause) {
       setFileError(
         cause instanceof Error ? cause.message : "Something went wrong",
@@ -284,6 +317,7 @@ export function WorkspacePage() {
   }
 
   const { workspace, revisions, jobs } = data;
+  const saving = tabs.tabs.some((tab) => tab.saving);
   const saveState = activeTab
     ? activeTab.conflict
       ? "conflict"
@@ -304,6 +338,39 @@ export function WorkspacePage() {
           )}
         </div>
         <div className="workspace-bar__actions">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                className="shell-button"
+                type="button"
+                disabled={
+                  running !== null || saving || saveState === "conflict"
+                }
+              >
+                {running ? `Running ${running.toLowerCase()}…` : "Run"}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                disabled={running !== null}
+                onSelect={() => void handleRun("COMPILE")}
+              >
+                Compile
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={running !== null}
+                onSelect={() => void handleRun("SIMULATE")}
+              >
+                Simulate
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={running !== null || workspace.top_module === null}
+                onSelect={() => void handleRun("SYNTHESIZE")}
+              >
+                Synthesize
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <button
             className="shell-button"
             type="button"

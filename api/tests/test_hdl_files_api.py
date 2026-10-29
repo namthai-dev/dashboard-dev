@@ -155,7 +155,9 @@ def test_list_files_returns_summaries(client):
     ).json()
     assert [item["path"] for item in listed] == ["rtl", "rtl/top.sv"]
     assert all("content" not in item for item in listed)
-    assert all("content_sha256" not in item for item in listed)
+    by_path = {item["path"]: item for item in listed}
+    assert by_path["rtl"]["content_sha256"] is None
+    assert len(by_path["rtl/top.sv"]["content_sha256"]) == 64
 
 
 def test_create_directory_rejects_content(client):

@@ -68,6 +68,7 @@ class FileSummaryResponse(BaseModel):
     language: FileLanguage | None
     size_bytes: int
     version: int
+    content_sha256: str | None
     created_at: datetime
     updated_at: datetime
     updated_by_user_id: UUID
@@ -77,7 +78,6 @@ class FileDetailResponse(FileSummaryResponse):
     """A workspace entry with its content and content hash."""
 
     content: str
-    content_sha256: str | None
 
 
 class RevisionSummaryResponse(BaseModel):

@@ -202,6 +202,7 @@ export interface WorkspaceFile {
   language: WorkspaceFileLanguage | null;
   size_bytes: number;
   version: number;
+  content_sha256: string | null;
   created_at: string;
   updated_at: string;
   updated_by_user_id: string;
@@ -209,7 +210,6 @@ export interface WorkspaceFile {
 
 export interface WorkspaceFileDetail extends WorkspaceFile {
   content: string;
-  content_sha256: string | null;
 }
 
 export interface CreateWorkspaceFileInput {
