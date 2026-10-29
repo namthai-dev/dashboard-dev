@@ -5,8 +5,15 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, status
 
 from services.synthesis_service.apps.errors import (
+    BundleIntegrityError,
+    DeliverableRejected,
+    QueueUnavailable,
     SynthesisRunNotCancellable,
     SynthesisRunNotFound,
+    SynthesisRunNotPreparable,
+)
+from services.synthesis_service.apps.prepare import (
+    prepare_run as prepare_run_use_case,
 )
 from services.synthesis_service.apps.runs import (
     cancel_run as cancel_run_use_case,
@@ -22,9 +29,12 @@ from services.synthesis_service.apps.runs import (
 )
 from services.synthesis_service.interfaces.http.dependencies import (
     CurrentUserId,
+    RunQueueDep,
     SynthesisRunRepositoryDep,
 )
 from services.synthesis_service.interfaces.http.schemas import (
+    SynthesisPrepareRequest,
+    SynthesisPrepareResponse,
     SynthesisRunCreate,
     SynthesisRunResponse,
 )
@@ -36,6 +46,22 @@ _ERRORS: dict[type[Exception], tuple[int, str]] = {
     SynthesisRunNotCancellable: (
         status.HTTP_409_CONFLICT,
         "Run cannot be cancelled",
+    ),
+    SynthesisRunNotPreparable: (
+        status.HTTP_409_CONFLICT,
+        "Run cannot be prepared",
+    ),
+    DeliverableRejected: (
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "Invalid deliverable envelope",
+    ),
+    BundleIntegrityError: (
+        status.HTTP_409_CONFLICT,
+        "Deliverable bundle rejected",
+    ),
+    QueueUnavailable: (
+        status.HTTP_502_BAD_GATEWAY,
+        "Job queue unavailable",
     ),
 }
 
@@ -105,3 +131,22 @@ async def cancel_run(
     with _translate_errors():
         run = await cancel_run_use_case(repository, run_id)
     return SynthesisRunResponse.model_validate(run)
+
+
+@router.post(
+    "/runs/{run_id}/prepare", response_model=SynthesisPrepareResponse
+)
+async def prepare_run(
+    run_id: UUID,
+    payload: SynthesisPrepareRequest,
+    repository: SynthesisRunRepositoryDep,
+    queue: RunQueueDep,
+    current_user_id: CurrentUserId,
+) -> SynthesisPrepareResponse:
+    """Record a run's accepted DV bundle reference and queue it; idempotent."""
+    with _translate_errors():
+        await prepare_run_use_case(
+            repository, queue, run_id, payload.deliverable
+        )
+        run = await get_run_use_case(repository, run_id)
+    return SynthesisPrepareResponse(run=SynthesisRunResponse.model_validate(run))

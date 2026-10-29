@@ -6,11 +6,17 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.synthesis_service.apps.ports import SynthesisRunRepository
+from services.synthesis_service.apps.ports import (
+    RunQueue,
+    SynthesisRunRepository,
+    SynthesisStorage,
+)
 from services.synthesis_service.infras.database import get_session
+from services.synthesis_service.infras.queue import get_synthesis_queue
 from services.synthesis_service.infras.repository import (
     SqlAlchemySynthesisRunRepository,
 )
+from services.synthesis_service.infras.storage import get_synthesis_storage
 from services.synthesis_service.settings import AUTH_ALGORITHM, AUTH_SECRET_KEY
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -28,6 +34,12 @@ def get_synthesis_run_repository(
 SynthesisRunRepositoryDep = Annotated[
     SynthesisRunRepository, Depends(get_synthesis_run_repository)
 ]
+
+SynthesisStorageDep = Annotated[
+    SynthesisStorage, Depends(get_synthesis_storage)
+]
+
+RunQueueDep = Annotated[RunQueue, Depends(get_synthesis_queue)]
 
 
 def get_current_user_id(

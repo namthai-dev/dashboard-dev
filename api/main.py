@@ -10,6 +10,7 @@ from services.hdl_service.infras.queue import close_job_queue
 from services.hdl_service.interfaces.http.router import router as hdl_router
 from services.project_service.interfaces.http.router import router as project_router
 from services.rtl_service.interfaces.http.router import router as rtl_router
+from services.synthesis_service.infras.queue import close_synthesis_queue
 from services.synthesis_service.interfaces.http.router import (
     router as synthesis_router,
 )
@@ -24,6 +25,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
     await close_job_queue()
     await close_run_queue()
+    await close_synthesis_queue()
 
 
 def create_app() -> FastAPI:
