@@ -56,8 +56,13 @@ export function useHandoffInbox(): HandoffInbox {
         }
 
         const recent = inbox.slice(0, PREVIEW_LIMIT);
+        const revisionIds = unique(
+          recent
+            .map((item) => item.revision_id)
+            .filter((id): id is string => id !== null),
+        );
         const [revisionResult, userResult] = await Promise.allSettled([
-          getRevisions(unique(recent.map((item) => item.revision_id))),
+          getRevisions(revisionIds),
           getUsers(unique(recent.map((item) => item.submitter_user_id))),
         ]);
         if (!active) {
@@ -128,7 +133,9 @@ export function useHandoffInbox(): HandoffInbox {
   const items: InboxItem[] = (handoffs ?? []).slice(0, PREVIEW_LIMIT).map(
     (handoff) => ({
       handoff,
-      revision: revisions.get(handoff.revision_id) ?? null,
+      revision: handoff.revision_id
+        ? (revisions.get(handoff.revision_id) ?? null)
+        : null,
       sender: users.get(handoff.submitter_user_id) ?? null,
     }),
   );

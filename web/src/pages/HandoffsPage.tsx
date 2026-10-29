@@ -42,7 +42,11 @@ export function HandoffsPage() {
   const { data, error, loading, reload } = useApiQuery(
     async () => {
       const handoffs = await listHandoffs({ box, status });
-      const revisionIds = unique(handoffs.map((handoff) => handoff.revision_id));
+      const revisionIds = unique(
+        handoffs
+          .map((handoff) => handoff.revision_id)
+          .filter((id): id is string => id !== null),
+      );
       const userIds = unique(
         handoffs.map((handoff) =>
           box === "sent"
@@ -203,7 +207,11 @@ export function HandoffsPage() {
                 </thead>
                 <tbody>
                   {data.handoffs.map((handoff) => {
-                    const revision = data.revisions.get(handoff.revision_id);
+                    const revision = handoff.revision_id
+                      ? data.revisions.get(handoff.revision_id)
+                      : undefined;
+                    const releaseRevision =
+                      handoff.deliverable.evidence?.revision;
                     const counterpartId =
                       box === "sent"
                         ? handoff.receiver_user_id
@@ -225,9 +233,16 @@ export function HandoffsPage() {
                                 {revision.commit_id}
                               </span>
                             </span>
+                          ) : releaseRevision ? (
+                            <span className="table__stack">
+                              <span className="table__title">HDL release</span>
+                              <span className="table__meta">
+                                Workspace revision #{releaseRevision.sequence}
+                              </span>
+                            </span>
                           ) : (
                             <span className="table__meta">
-                              Revision unavailable
+                              Deliverable unavailable
                             </span>
                           )}
                         </td>

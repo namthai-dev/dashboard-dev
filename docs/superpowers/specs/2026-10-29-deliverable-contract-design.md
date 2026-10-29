@@ -253,6 +253,15 @@ never collide with the bundle metadata. Artifact directories include the artifac
 duplicate filenames from different jobs remain distinct. `SHA256SUMS` lists every file
 in the bundle except itself, in `<sha256>  <path>` form.
 
+`deliverable.json` carries the envelope with `bundle.object_key` and
+`bundle.content_type`, but omits `bundle.sha256` and `bundle.size_bytes`. Those two
+values describe the archive that contains this file and cannot appear inside it
+without an impossible self-reference. The release record, the API response, and the
+handoff envelope are authoritative for them; a consumer verifies the downloaded bytes
+against the intake envelope, then checks that `deliverable.json` agrees on
+`deliverable_kind`, `deliverable_id`, `project_id`, `source_revision_id`, and
+`evidence`.
+
 The bundle is assembled in a threadpool into a spooled temporary file, bounded by
 `HDL_PUBLISH_MAX_BUNDLE_BYTES` (default `268435456`, 256 MiB). A larger bundle returns
 `413`. Bundle assembly does not run as a background job: the workspace and per-file

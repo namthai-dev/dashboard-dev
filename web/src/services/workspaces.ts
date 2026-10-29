@@ -2,8 +2,10 @@ import type {
   CreateWorkspaceFileInput,
   CreateWorkspaceInput,
   CreateWorkspaceRevisionInput,
+  DeliverableEnvelope,
   UpdateWorkspaceFileInput,
   UpdateWorkspaceInput,
+  Waveform,
   Workspace,
   WorkspaceDetail,
   WorkspaceFile,
@@ -122,4 +124,45 @@ export function downloadRevisionZip(
 
 export function downloadWorkspaceZip(workspaceId: string): Promise<Blob> {
   return requestBlob(`/workspaces/${workspaceId}/download`);
+}
+
+export function publishRevision(
+  workspaceId: string,
+  revisionId: string,
+): Promise<DeliverableEnvelope> {
+  return request<DeliverableEnvelope>(
+    `/workspaces/${workspaceId}/revisions/${revisionId}/publish`,
+    { method: "POST" },
+  );
+}
+
+export function getRelease(
+  workspaceId: string,
+  revisionId: string,
+): Promise<DeliverableEnvelope> {
+  return request<DeliverableEnvelope>(
+    `/workspaces/${workspaceId}/revisions/${revisionId}/release`,
+  );
+}
+
+export function downloadRelease(releaseId: string): Promise<Blob> {
+  return requestBlob(`/workspace-releases/${releaseId}/download`);
+}
+
+export function downloadReleaseArtifact(
+  releaseId: string,
+  artifactId: string,
+): Promise<Blob> {
+  return requestBlob(
+    `/workspace-releases/${releaseId}/artifacts/${artifactId}/download`,
+  );
+}
+
+export function getReleaseWaveform(
+  releaseId: string,
+  artifactId: string,
+): Promise<Waveform> {
+  return request<Waveform>(
+    `/workspace-releases/${releaseId}/artifacts/${artifactId}/waveform`,
+  );
 }

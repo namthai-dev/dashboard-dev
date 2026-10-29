@@ -9,6 +9,7 @@ from services.workflow_service.apps.errors import (
     InvalidHandoffTransition,
 )
 from services.workflow_service.domains.handoff import (
+    DeliverableKind,
     Handoff,
     HandoffAction,
     HandoffEventType,
@@ -26,7 +27,10 @@ def make_handoff(status: HandoffStatus) -> Handoff:
     now = datetime(2026, 1, 1, tzinfo=UTC)
     return Handoff(
         id=HANDOFF_ID,
-        revision_id=REVISION_ID,
+        deliverable_kind=DeliverableKind.RTL_REVISION,
+        deliverable_id=REVISION_ID,
+        project_id=uuid4(),
+        deliverable={},
         submitter_user_id=SUBMITTER_ID,
         receiver_user_id=RECEIVER_ID,
         status=status,

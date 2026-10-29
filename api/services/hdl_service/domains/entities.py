@@ -187,3 +187,19 @@ class JobDetail(Job):
     """A job with its produced artifacts."""
 
     artifacts: list[JobArtifact]
+
+
+@dataclass(frozen=True)
+class WorkspaceRelease:
+    """An immutable publication of a revision with its evidence and bundle."""
+
+    id: UUID
+    workspace_id: UUID
+    revision_id: UUID
+    policy: dict
+    evidence: dict
+    bundle_object_key: str
+    bundle_sha256: str
+    bundle_size_bytes: int
+    published_by_user_id: UUID
+    published_at: datetime
