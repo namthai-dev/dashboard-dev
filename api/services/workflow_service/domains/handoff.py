@@ -49,6 +49,7 @@ class DeliverableKind(StrEnum):
     SYNTHESIS_RESULT = "SYNTHESIS_RESULT"
     DFT_RESULT = "DFT_RESULT"
     STA_RESULT = "STA_RESULT"
+    PNR_RESULT = "PNR_RESULT"
 
 
 @dataclass(frozen=True)

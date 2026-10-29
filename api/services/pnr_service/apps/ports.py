@@ -6,6 +6,7 @@ from uuid import UUID
 
 from services.pnr_service.domains.entities import (
     ArtifactKind,
+    PnrRelease,
     PnrRun,
     PnrRunArtifact,
     RunStatus,
@@ -101,6 +102,21 @@ class PnrRunRepository(Protocol):
     async def artifacts_for_run(self, run_id: UUID) -> list[PnrRunArtifact]: ...
 
     async def get_artifact(self, artifact_id: UUID) -> PnrRunArtifact | None: ...
+
+    async def get_release_for_run(self, run_id: UUID) -> PnrRelease | None: ...
+
+    async def get_release(self, release_id: UUID) -> PnrRelease | None: ...
+
+    async def add_release(
+        self,
+        release_id: UUID,
+        run_id: UUID,
+        evidence: dict,
+        bundle_object_key: str,
+        bundle_sha256: str,
+        bundle_size_bytes: int,
+        published_by_user_id: UUID,
+    ) -> PnrRelease: ...
 
 
 class PnrStorage(Protocol):

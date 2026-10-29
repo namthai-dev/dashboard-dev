@@ -1141,3 +1141,75 @@ def test_sta_result_without_metrics_is_422(client, headers) -> None:
     )
 
     assert response.status_code == 422
+
+
+def pnr_envelope(project_id: UUID, deliverable_id: UUID, *, metrics=None) -> dict:
+    """Build a structurally valid PNR_RESULT envelope."""
+    return {
+        "contract_version": 1,
+        "deliverable_kind": "PNR_RESULT",
+        "deliverable_id": str(deliverable_id),
+        "project_id": str(project_id),
+        "produced_by_stage": "PNR",
+        "produced_by_service": "pnr_service",
+        "source_revision_id": str(uuid4()),
+        "evidence": {
+            "policy": {"required_run_status": "SUCCEEDED"},
+            "run": {"run_id": str(uuid4())},
+            "metrics": metrics
+            if metrics is not None
+            else {"die_area": 1234.5, "drc_violations": 0, "wns": 0.1},
+            "artifacts": [],
+        },
+        "bundle": {
+            "object_key": f"deliverables/{deliverable_id}/bundle.zip",
+            "sha256": "f" * 64,
+            "size_bytes": 2048,
+            "content_type": "application/zip",
+        },
+        "created_by_user_id": str(SUBMITTER_ID),
+        "created_at": "2026-10-29T12:00:00Z",
+    }
+
+
+def test_create_pnr_result_handoff_keeps_metrics(client, headers) -> None:
+    project_id = uuid4()
+    deliverable_id = uuid4()
+
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "deliverable_kind": "PNR_RESULT",
+            "deliverable_id": str(deliverable_id),
+            "project_id": str(project_id),
+            "stage": "SIGNOFF",
+            "receiver_user_id": str(RECEIVER_ID),
+            "deliverable": pnr_envelope(project_id, deliverable_id),
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 201
+    assert response.json()["deliverable"]["evidence"]["metrics"]["die_area"] == 1234.5
+
+
+def test_pnr_result_without_metrics_is_422(client, headers) -> None:
+    project_id = uuid4()
+    deliverable_id = uuid4()
+    payload = pnr_envelope(project_id, deliverable_id)
+    payload["evidence"]["metrics"] = None
+
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "deliverable_kind": "PNR_RESULT",
+            "deliverable_id": str(deliverable_id),
+            "project_id": str(project_id),
+            "stage": "SIGNOFF",
+            "receiver_user_id": str(RECEIVER_ID),
+            "deliverable": payload,
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 422

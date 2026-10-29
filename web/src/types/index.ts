@@ -93,7 +93,8 @@ export type DeliverableKind =
   | "DV_RESULT"
   | "SYNTHESIS_RESULT"
   | "DFT_RESULT"
-  | "STA_RESULT";
+  | "STA_RESULT"
+  | "PNR_RESULT";
 
 export interface DeliverableEvidenceJob {
   job_type: JobType;
@@ -134,11 +135,20 @@ export interface DeliverableEvidence {
     corner?: string;
   };
   counts?: { total: number; passed: number; failed: number };
-  metrics?: SynthesisMetrics | StaMetrics;
+  metrics?: SynthesisMetrics | StaMetrics | PnrMetrics;
   summary?: DftSummary;
   tests?: DvEvidenceTest[];
   jobs?: DeliverableEvidenceJob[];
   artifacts?: DeliverableEvidenceArtifact[];
+}
+
+export interface PnrMetrics {
+  die_area: number | null;
+  utilization: number | null;
+  drc_violations: number | null;
+  wns: number | null;
+  tns?: number | null;
+  clock_period?: number | null;
 }
 
 export interface StaMetrics {
@@ -652,4 +662,47 @@ export interface CreateStaRunInput {
   corner: string;
   netlist_artifact_id?: string | null;
   constraints_artifact_id?: string | null;
+}
+
+export type PnrRunStatus = JobStatus;
+export type PnrArtifactKind =
+  | "DEF"
+  | "GDS"
+  | "LOG"
+  | "REPORT"
+  | "DRC"
+  | "SCRIPT";
+
+export interface PnrRun {
+  id: string;
+  project_id: string;
+  handoff_id: string;
+  deliverable_id: string;
+  status: PnrRunStatus;
+  metrics: PnrMetrics | null;
+  error_message: string | null;
+  version: number;
+  bundle_key: string | null;
+  bundle_sha256: string | null;
+  bundle_size_bytes: number | null;
+  created_by_user_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PnrArtifact {
+  id: string;
+  run_id: string;
+  kind: PnrArtifactKind;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+  sha256: string;
+  created_at: string;
+}
+
+export interface CreatePnrRunInput {
+  project_id: string;
+  handoff_id: string;
+  deliverable_id: string;
 }

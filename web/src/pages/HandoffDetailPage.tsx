@@ -15,6 +15,7 @@ import { LoadingState } from "../components/LoadingState";
 import { PageHeader } from "../components/PageHeader";
 import { ReleaseEvidence } from "../components/ReleaseEvidence";
 import { StaResultEvidence } from "../components/StaResultEvidence";
+import { PnrResultEvidence } from "../components/PnrResultEvidence";
 import { StatusBadge } from "../components/StatusBadge";
 import { SynthesisResultEvidence } from "../components/SynthesisResultEvidence";
 import { useApiQuery } from "../hooks/useApiQuery";
@@ -22,6 +23,7 @@ import { formatDate } from "../lib/format";
 import { nextStage } from "../lib/deliverableStages";
 import { createDvRun, prepareDvRun } from "../services/dv";
 import { createDftRun, prepareDftRun } from "../services/dft";
+import { createPnrRun, preparePnrRun } from "../services/pnr";
 import {
   acceptHandoff,
   cancelHandoff,
@@ -101,6 +103,7 @@ export function HandoffDetailPage() {
   const [startingSynthesis, setStartingSynthesis] = useState(false);
   const [startingDft, setStartingDft] = useState(false);
   const [startingSta, setStartingSta] = useState(false);
+  const [startingPnr, setStartingPnr] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -272,6 +275,40 @@ export function HandoffDetailPage() {
     }
   }
 
+  async function handleStartPnrRun() {
+    if (!data) {
+      return;
+    }
+
+    setActionError(null);
+    setStartingPnr(true);
+    try {
+      const projectId =
+        data.handoff.project_id ?? data.revision?.project_id ?? null;
+      if (!projectId) {
+        setActionError("This handoff has no project to place and route.");
+        return;
+      }
+      const run = await createPnrRun({
+        project_id: projectId,
+        handoff_id: data.handoff.id,
+        deliverable_id: data.handoff.deliverable_id,
+      });
+      try {
+        await preparePnrRun(run.id, data.handoff.deliverable);
+      } catch {
+        // The run page shows the failure and its message.
+      }
+      navigate(`/pnr/runs/${run.id}`);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error ? cause.message : "Something went wrong",
+      );
+    } finally {
+      setStartingPnr(false);
+    }
+  }
+
   async function handleStartDftRun() {
     if (!data) {
       return;
@@ -379,6 +416,10 @@ export function HandoffDetailPage() {
     handoff.status === "ACCEPTED" &&
     handoff.deliverable_kind === "DFT_RESULT" &&
     handoff.project_id !== null;
+  const canStartPnr =
+    handoff.status === "ACCEPTED" &&
+    handoff.deliverable_kind === "STA_RESULT" &&
+    handoff.project_id !== null;
 
   const submitterEmail =
     users.get(handoff.submitter_user_id)?.email ?? "Unknown user";
@@ -432,6 +473,16 @@ export function HandoffDetailPage() {
                 onClick={() => setStartingSta(true)}
               >
                 Start STA
+              </button>
+            )}
+            {canStartPnr && (
+              <button
+                className="button button--primary button--small"
+                type="button"
+                onClick={handleStartPnrRun}
+                disabled={startingPnr}
+              >
+                {startingPnr ? "Starting…" : "Start PnR"}
               </button>
             )}
             {hasActions && (
@@ -648,6 +699,11 @@ export function HandoffDetailPage() {
       {handoff.deliverable_kind === "STA_RESULT" &&
         handoff.deliverable.evidence && (
           <StaResultEvidence evidence={handoff.deliverable.evidence} />
+        )}
+
+      {handoff.deliverable_kind === "PNR_RESULT" &&
+        handoff.deliverable.evidence && (
+          <PnrResultEvidence evidence={handoff.deliverable.evidence} />
         )}
 
       <section aria-labelledby="handoff-timeline-title">

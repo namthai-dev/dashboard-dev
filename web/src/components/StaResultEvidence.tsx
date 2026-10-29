@@ -12,7 +12,7 @@ interface StaResultEvidenceProps {
 /** Renders a published STA result's timing metrics and reports. */
 export function StaResultEvidence({ evidence }: StaResultEvidenceProps) {
   const metrics =
-    evidence.metrics && "wns" in evidence.metrics
+    evidence.metrics && "violating_paths" in evidence.metrics
       ? evidence.metrics
       : null;
   const artifacts = evidence.artifacts ?? [];

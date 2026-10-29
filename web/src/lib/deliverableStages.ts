@@ -8,6 +8,7 @@ const NEXT_STAGE: Record<DeliverableKind, string> = {
   SYNTHESIS_RESULT: "DFT",
   DFT_RESULT: "STA",
   STA_RESULT: "PNR",
+  PNR_RESULT: "SIGNOFF",
 };
 
 export function nextStage(kind: DeliverableKind): string {
