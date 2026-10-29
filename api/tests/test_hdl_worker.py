@@ -1,5 +1,6 @@
 import asyncio
 import os
+import resource
 import sys
 from datetime import UTC, datetime, timedelta
 
@@ -15,7 +16,11 @@ from services.hdl_service.apps.ports import (
     ToolResult,
 )
 from services.hdl_service.domains.entities import ArtifactKind, JobStatus, JobType
-from services.hdl_service.infras.eda.process import run_tool
+from services.hdl_service.infras.eda.process import (
+    enforceable,
+    run_tool,
+    runtime_limits,
+)
 from tests.hdl_fakes import FakeHdlRepository, FakeHdlStorage, FakeToolchain
 
 LIMITS = JobLimits(
@@ -570,10 +575,29 @@ async def test_run_tool_applies_resource_limits(tmp_path):
     assert exit_code == 0
     log = log_path.read_text()
     assert "CPU (5, 5)" in log
-    assert f"AS ({256 * 1024 * 1024}, {256 * 1024 * 1024})" in log
+    if sys.platform != "darwin":
+        # Darwin rejects every RLIMIT_AS setrlimit call.
+        assert f"AS ({256 * 1024 * 1024}, {256 * 1024 * 1024})" in log
     assert f"FSIZE ({1024 * 1024}, {1024 * 1024})" in log
     assert "NPROC (16, 16)" in log
     assert "NOFILE (64, 64)" in log
+
+
+def test_runtime_limits_skip_limits_the_platform_rejects():
+    applied = {name for name, _ in runtime_limits(LIMITS)}
+
+    assert resource.RLIMIT_CPU in applied
+    assert resource.RLIMIT_NOFILE in applied
+    if sys.platform == "darwin":
+        assert resource.RLIMIT_AS not in applied
+    else:
+        assert resource.RLIMIT_AS in applied
+
+
+def test_enforceable_caps_requested_limit_at_the_hard_limit():
+    assert enforceable(64, resource.RLIM_INFINITY) == 64
+    assert enforceable(4096, 4000) == 4000
+    assert enforceable(16, 4000) == 16
 
 
 async def test_run_tool_scrubs_environment(tmp_path, monkeypatch):

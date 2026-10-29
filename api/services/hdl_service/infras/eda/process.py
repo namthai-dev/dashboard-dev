@@ -2,6 +2,7 @@ import asyncio
 import os
 import resource
 import signal
+import sys
 from functools import partial
 from pathlib import Path
 
@@ -11,17 +12,37 @@ from services.hdl_service.apps.ports import JobLimits
 _DEFAULT_PATH = "/usr/local/bin:/usr/bin:/bin"
 _ENV_KEYS = ("PATH", "HOME", "LANG", "TMPDIR")
 
+# Darwin defines RLIMIT_AS but rejects every setrlimit call on it.
+_UNSUPPORTED_LIMITS = frozenset(
+    {resource.RLIMIT_AS} if sys.platform == "darwin" else set()
+)
+
+
+def runtime_limits(limits: JobLimits) -> tuple[tuple[int, int], ...]:
+    """Return the (resource, value) limits this platform can enforce."""
+    return tuple(
+        (name, value)
+        for name, value in (
+            (resource.RLIMIT_CPU, limits.cpu_seconds),
+            (resource.RLIMIT_AS, limits.memory_bytes),
+            (resource.RLIMIT_FSIZE, limits.fsize_bytes),
+            (resource.RLIMIT_NPROC, limits.max_procs),
+            (resource.RLIMIT_NOFILE, limits.max_nofile),
+        )
+        if name not in _UNSUPPORTED_LIMITS
+    )
+
+
+def enforceable(value: int, hard: int) -> int:
+    """Cap a requested limit at the platform's current hard limit."""
+    return value if hard == resource.RLIM_INFINITY else min(value, hard)
+
 
 def _apply_limits(limits: JobLimits) -> None:
     """Apply the job's resource limits in the forked child process."""
-    for name, value in (
-        (resource.RLIMIT_CPU, limits.cpu_seconds),
-        (resource.RLIMIT_AS, limits.memory_bytes),
-        (resource.RLIMIT_FSIZE, limits.fsize_bytes),
-        (resource.RLIMIT_NPROC, limits.max_procs),
-        (resource.RLIMIT_NOFILE, limits.max_nofile),
-    ):
-        resource.setrlimit(name, (value, value))
+    for name, value in runtime_limits(limits):
+        limit = enforceable(value, resource.getrlimit(name)[1])
+        resource.setrlimit(name, (limit, limit))
 
 
 def _scrubbed_environment() -> dict[str, str]:
