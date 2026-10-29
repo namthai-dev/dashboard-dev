@@ -2,13 +2,16 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from services.workflow_service.apps.errors import (
+    HandoffGateBlocked,
     HandoffNotFound,
     IncompleteDeliverable,
     InvalidDeliverable,
+    InvalidHandoffGate,
     InvalidHandoffTransition,
     SelfHandoff,
 )
-from services.workflow_service.apps.ports import HandoffRepository
+from services.workflow_service.apps.flow import get_flow
+from services.workflow_service.apps.ports import FlowRepository, HandoffRepository
 from services.workflow_service.domains.deliverable import envelope_problems
 from services.workflow_service.domains.handoff import (
     DeliverableKind,
@@ -19,15 +22,32 @@ from services.workflow_service.domains.handoff import (
     HandoffStatus,
     plan_transition,
 )
+from services.workflow_service.domains.stages import Stage, gate_problems
 
 _BOXES = ("inbox", "sent", "all")
 _COMPLETENESS_ACTIONS = {HandoffAction.SUBMIT, HandoffAction.ACCEPT}
 
 
+async def _gate_problems_for(
+    flow_repository: FlowRepository,
+    project_id: UUID | None,
+    kind: DeliverableKind,
+    stage: Stage | None,
+    deliverable: dict,
+) -> list[str]:
+    """Return the flow-gate problems for a handoff, or an empty list."""
+    if project_id is None:
+        return ["project_id is required"]
+    flow = await get_flow(flow_repository, project_id)
+    return gate_problems(flow.stages, kind.value, stage, deliverable)
+
+
 async def create_handoff(
     repository: HandoffRepository,
+    flow_repository: FlowRepository,
     deliverable_kind: DeliverableKind,
     deliverable_id: UUID,
+    stage: Stage | None,
     project_id: UUID | None,
     deliverable: dict,
     receiver_user_id: UUID,
@@ -44,11 +64,18 @@ async def create_handoff(
     if problems:
         raise InvalidDeliverable(problems)
 
+    gate = await _gate_problems_for(
+        flow_repository, project_id, deliverable_kind, stage, deliverable
+    )
+    if gate:
+        raise InvalidHandoffGate(gate)
+
     now = datetime.now(UTC)
     handoff = Handoff(
         id=uuid4(),
         deliverable_kind=deliverable_kind,
         deliverable_id=deliverable_id,
+        stage=stage,
         project_id=project_id,
         deliverable=deliverable,
         submitter_user_id=submitter_user_id,
@@ -109,6 +136,7 @@ async def list_handoffs(
 
 async def _act(
     repository: HandoffRepository,
+    flow_repository: FlowRepository,
     handoff_id: UUID,
     actor_id: UUID,
     action: HandoffAction,
@@ -126,6 +154,15 @@ async def _act(
         )
         if problems:
             raise IncompleteDeliverable(problems)
+        gate = await _gate_problems_for(
+            flow_repository,
+            handoff.project_id,
+            handoff.deliverable_kind,
+            handoff.stage,
+            handoff.deliverable,
+        )
+        if gate:
+            raise HandoffGateBlocked(gate)
     updated = await repository.apply_transition(
         handoff_id, handoff.status, result, actor_id, datetime.now(UTC)
     )
@@ -136,39 +173,51 @@ async def _act(
 
 async def submit_handoff(
     repository: HandoffRepository,
+    flow_repository: FlowRepository,
     handoff_id: UUID,
     actor_id: UUID,
     comment: str | None = None,
 ) -> tuple[Handoff, list[HandoffEvent]]:
     """Submit a DRAFT handoff as its submitter."""
-    return await _act(repository, handoff_id, actor_id, HandoffAction.SUBMIT, comment)
+    return await _act(
+        repository, flow_repository, handoff_id, actor_id, HandoffAction.SUBMIT, comment
+    )
 
 
 async def accept_handoff(
     repository: HandoffRepository,
+    flow_repository: FlowRepository,
     handoff_id: UUID,
     actor_id: UUID,
     comment: str | None = None,
 ) -> tuple[Handoff, list[HandoffEvent]]:
     """Accept a SUBMITTED handoff as its receiver."""
-    return await _act(repository, handoff_id, actor_id, HandoffAction.ACCEPT, comment)
+    return await _act(
+        repository, flow_repository, handoff_id, actor_id, HandoffAction.ACCEPT, comment
+    )
 
 
 async def reject_handoff(
     repository: HandoffRepository,
+    flow_repository: FlowRepository,
     handoff_id: UUID,
     actor_id: UUID,
     comment: str | None = None,
 ) -> tuple[Handoff, list[HandoffEvent]]:
     """Reject a SUBMITTED handoff with a comment as its receiver."""
-    return await _act(repository, handoff_id, actor_id, HandoffAction.REJECT, comment)
+    return await _act(
+        repository, flow_repository, handoff_id, actor_id, HandoffAction.REJECT, comment
+    )
 
 
 async def cancel_handoff(
     repository: HandoffRepository,
+    flow_repository: FlowRepository,
     handoff_id: UUID,
     actor_id: UUID,
     comment: str | None = None,
 ) -> tuple[Handoff, list[HandoffEvent]]:
     """Cancel a DRAFT or SUBMITTED handoff as its submitter."""
-    return await _act(repository, handoff_id, actor_id, HandoffAction.CANCEL, comment)
+    return await _act(
+        repository, flow_repository, handoff_id, actor_id, HandoffAction.CANCEL, comment
+    )

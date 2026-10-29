@@ -1,10 +1,13 @@
 from uuid import UUID
 
 from services.workflow_service.apps.errors import InvalidFlow
-from services.workflow_service.apps.ports import FlowRepository
+from services.workflow_service.apps.ports import FlowRepository, HandoffRepository
 from services.workflow_service.domains.stages import (
     Flow,
+    Stage,
+    StageStatus,
     default_stages,
+    flow_status,
     parse_stages,
     stage_entries,
     validate_stages,
@@ -33,3 +36,14 @@ async def set_flow(
     if problems:
         raise InvalidFlow(problems)
     return await repository.upsert(project_id, stage_entries(parse_stages(entries)))
+
+
+async def get_flow_status(
+    flow_repository: FlowRepository,
+    handoff_repository: HandoffRepository,
+    project_id: UUID,
+) -> tuple[Flow, list[tuple[Stage, StageStatus, list[str]]]]:
+    """Return a project's flow and each stage's derived status."""
+    flow = await get_flow(flow_repository, project_id)
+    handoffs = await handoff_repository.list_for_project(project_id)
+    return flow, flow_status(flow.stages, handoffs)

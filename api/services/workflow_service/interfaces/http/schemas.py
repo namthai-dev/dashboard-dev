@@ -9,6 +9,7 @@ from services.workflow_service.domains.handoff import (
     HandoffEventType,
     HandoffStatus,
 )
+from services.workflow_service.domains.stages import Stage
 
 Comment = Annotated[str, StringConstraints(max_length=2000)]
 RejectComment = Annotated[
@@ -23,6 +24,8 @@ class HandoffCreate(BaseModel):
     deliverable_id: UUID | None = None
     revision_id: UUID | None = None
     """Deprecated alias for ``deliverable_id``; accepted for RTL handoffs only."""
+    stage: Stage | None = None
+    """Receiving stage in the project flow."""
     project_id: UUID | None = None
     receiver_user_id: UUID
     note: str | None = Field(default=None, max_length=2000)
@@ -77,6 +80,7 @@ class HandoffSummaryResponse(BaseModel):
     id: UUID
     deliverable_kind: DeliverableKind
     deliverable_id: UUID
+    stage: Stage | None
     revision_id: UUID | None
     project_id: UUID | None
     deliverable: dict
@@ -129,3 +133,19 @@ class FlowResponse(BaseModel):
     version: int
     created_at: datetime | None
     updated_at: datetime | None
+
+
+class FlowStageStatusResponse(BaseModel):
+    """One stage's derived status and the blockers holding it back."""
+
+    stage: str
+    status: str
+    blockers: list[str]
+
+
+class FlowStatusResponse(BaseModel):
+    """A project's per-stage flow status."""
+
+    project_id: UUID
+    version: int
+    stages: list[FlowStageStatusResponse]

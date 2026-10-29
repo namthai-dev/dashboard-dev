@@ -28,6 +28,8 @@ class HandoffRepository(Protocol):
         revision_id: UUID | None,
     ) -> list[Handoff]: ...
 
+    async def list_for_project(self, project_id: UUID) -> list[Handoff]: ...
+
     async def apply_transition(
         self,
         handoff_id: UUID,

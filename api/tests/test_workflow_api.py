@@ -16,9 +16,11 @@ from services.workflow_service.domains.handoff import (
     TransitionResult,
 )
 from services.workflow_service.interfaces.http.dependencies import (
+    get_flow_repository,
     get_handoff_repository,
 )
 from services.workflow_service.settings import AUTH_ALGORITHM, AUTH_SECRET_KEY
+from tests.workflow_fakes import FakeFlowRepository
 
 SUBMITTER_ID = UUID("00000000-0000-0000-0000-000000000003")
 RECEIVER_ID = UUID("00000000-0000-0000-0000-000000000004")
@@ -77,6 +79,13 @@ class FakeHandoffRepository:
             ]
         return sorted(selected, key=lambda h: h.created_at, reverse=True)
 
+    async def list_for_project(self, project_id: UUID) -> list[Handoff]:
+        return [
+            handoff
+            for handoff in self.handoffs.values()
+            if handoff.project_id == project_id
+        ]
+
     async def apply_transition(
         self,
         handoff_id: UUID,
@@ -125,6 +134,7 @@ def fake_repository() -> FakeHandoffRepository:
 def client(fake_repository: FakeHandoffRepository) -> TestClient:
     app = create_app()
     app.dependency_overrides[get_handoff_repository] = lambda: fake_repository
+    app.dependency_overrides[get_flow_repository] = FakeFlowRepository
     return TestClient(app)
 
 
@@ -153,6 +163,7 @@ def create_handoff(
         json={
             "revision_id": str(revision_id or uuid4()),
             "project_id": str(uuid4()),
+            "stage": "DV",
             "receiver_user_id": str(receiver_user_id),
             "note": note,
         },
@@ -170,6 +181,7 @@ def test_create_handoff_is_draft_with_created_event(client, headers) -> None:
         json={
             "revision_id": str(revision_id),
             "project_id": str(uuid4()),
+            "stage": "DV",
             "receiver_user_id": str(RECEIVER_ID),
             "note": "ready for review",
         },
@@ -198,6 +210,7 @@ def test_create_handoff_to_self_is_400(client, headers) -> None:
         "/api/v1/handoffs",
         json={
             "revision_id": str(uuid4()),
+            "stage": "DV",
             "receiver_user_id": str(SUBMITTER_ID),
         },
         headers=headers,
@@ -574,6 +587,7 @@ def hdl_envelope(
         "source_revision_id": str(revision_id),
         "evidence": {
             "policy": {"required_job_types": ["COMPILE"]},
+            "revision": {"workspace_id": str(uuid4())},
             "jobs": jobs
             if jobs is not None
             else [{"job_type": "COMPILE", "status": "SUCCEEDED"}],
@@ -604,6 +618,7 @@ def test_create_hdl_handoff_keeps_envelope(client, headers) -> None:
             "deliverable_kind": "HDL_REVISION",
             "deliverable_id": str(deliverable_id),
             "project_id": str(project_id),
+            "stage": "DV",
             "receiver_user_id": str(RECEIVER_ID),
             "deliverable": envelope,
         },
@@ -644,6 +659,7 @@ def test_hdl_handoff_without_bundle_is_422(client, headers) -> None:
             "deliverable_kind": "HDL_REVISION",
             "deliverable_id": str(deliverable_id),
             "project_id": str(project_id),
+            "stage": "DV",
             "receiver_user_id": str(RECEIVER_ID),
             "deliverable": envelope,
         },
@@ -671,6 +687,7 @@ def test_submit_is_blocked_when_stored_evidence_is_incomplete(
         id=uuid4(),
         deliverable_kind=DeliverableKind.HDL_REVISION,
         deliverable_id=uuid4(),
+        stage=None,
         project_id=project_id,
         deliverable={"contract_version": 1},
         submitter_user_id=SUBMITTER_ID,
@@ -700,6 +717,7 @@ def test_legacy_rtl_handoff_without_project_id_is_readable(
         id=uuid4(),
         deliverable_kind=DeliverableKind.RTL_REVISION,
         deliverable_id=uuid4(),
+        stage=None,
         project_id=None,
         deliverable={},
         submitter_user_id=SUBMITTER_ID,
@@ -738,6 +756,7 @@ def dv_envelope(
         "source_revision_id": str(uuid4()),
         "evidence": {
             "policy": {"required_test_status": "PASS"},
+            "run": {"run_id": str(uuid4())},
             "counts": {"total": 1, "passed": 1, "failed": 0},
             "tests": [{"name": "counter_tb", "status": status}],
             "artifacts": [],
@@ -763,6 +782,7 @@ def test_create_dv_result_handoff_keeps_evidence(client, headers) -> None:
             "deliverable_kind": "DV_RESULT",
             "deliverable_id": str(deliverable_id),
             "project_id": str(project_id),
+            "stage": "SYNTHESIS",
             "receiver_user_id": str(RECEIVER_ID),
             "deliverable": dv_envelope(project_id, deliverable_id),
         },
@@ -785,6 +805,7 @@ def test_dv_result_with_unfinished_test_is_422(client, headers) -> None:
             "deliverable_kind": "DV_RESULT",
             "deliverable_id": str(deliverable_id),
             "project_id": str(project_id),
+            "stage": "SYNTHESIS",
             "receiver_user_id": str(RECEIVER_ID),
             "deliverable": dv_envelope(
                 project_id, deliverable_id, status="PENDING"
@@ -842,6 +863,7 @@ def test_create_synthesis_result_handoff_keeps_metrics(client, headers) -> None:
             "deliverable_kind": "SYNTHESIS_RESULT",
             "deliverable_id": str(deliverable_id),
             "project_id": str(project_id),
+            "stage": "DFT",
             "receiver_user_id": str(RECEIVER_ID),
             "deliverable": synthesis_envelope(project_id, deliverable_id),
         },
@@ -866,6 +888,7 @@ def test_synthesis_result_without_metrics_is_422(client, headers) -> None:
             "deliverable_kind": "SYNTHESIS_RESULT",
             "deliverable_id": str(deliverable_id),
             "project_id": str(project_id),
+            "stage": "DFT",
             "receiver_user_id": str(RECEIVER_ID),
             "deliverable": payload,
         },
@@ -873,3 +896,94 @@ def test_synthesis_result_without_metrics_is_422(client, headers) -> None:
     )
 
     assert response.status_code == 422
+
+
+def test_gate_rejects_a_handoff_that_skips_a_stage(client, headers) -> None:
+    project_id = uuid4()
+    deliverable_id = uuid4()
+    envelope = hdl_envelope(project_id, deliverable_id, uuid4())
+
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "deliverable_kind": "HDL_REVISION",
+            "deliverable_id": str(deliverable_id),
+            "project_id": str(project_id),
+            "stage": "SYNTHESIS",
+            "receiver_user_id": str(RECEIVER_ID),
+            "deliverable": envelope,
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 422
+    assert "does not depend on RTL" in response.json()["detail"]
+
+
+def flow_status(
+    client: TestClient, headers: dict[str, str], project_id: UUID
+) -> dict:
+    response = client.get(
+        f"/api/v1/projects/{project_id}/flow/status", headers=headers
+    )
+    assert response.status_code == 200
+    return {item["stage"]: item for item in response.json()["stages"]}
+
+
+def test_flow_status_starts_with_rtl_unblocked(client, headers) -> None:
+    project_id = uuid4()
+
+    stages = flow_status(client, headers, project_id)
+
+    assert stages["RTL"]["status"] == "NOT_STARTED"
+    assert stages["DV"]["status"] == "BLOCKED"
+    assert stages["DV"]["blockers"] == ["RTL has no accepted handoff"]
+    assert stages["SYNTHESIS"]["blockers"] == ["DV has no accepted handoff"]
+
+
+def test_accepted_handoff_advances_flow_status(client, headers) -> None:
+    project_id = uuid4()
+    handoff = _create_handoff_for_project(client, headers, project_id)
+    client.post(f"/api/v1/handoffs/{handoff['id']}/submit", headers=headers)
+    client.post(
+        f"/api/v1/handoffs/{handoff['id']}/accept", headers=receiver_headers()
+    )
+
+    stages = flow_status(client, headers, project_id)
+
+    assert stages["RTL"]["status"] == "SUCCEEDED"
+    assert stages["DV"]["status"] == "NOT_STARTED"
+    assert stages["DV"]["blockers"] == []
+
+
+def test_rejected_handoff_leaves_flow_status_unchanged(client, headers) -> None:
+    project_id = uuid4()
+    handoff = _create_handoff_for_project(client, headers, project_id)
+    client.post(f"/api/v1/handoffs/{handoff['id']}/submit", headers=headers)
+    client.post(
+        f"/api/v1/handoffs/{handoff['id']}/reject",
+        json={"comment": "needs work"},
+        headers=receiver_headers(),
+    )
+
+    stages = flow_status(client, headers, project_id)
+
+    assert stages["RTL"]["status"] == "NOT_STARTED"
+    assert stages["DV"]["status"] == "BLOCKED"
+
+
+def _create_handoff_for_project(
+    client: TestClient, headers: dict[str, str], project_id: UUID
+) -> dict:
+    response = client.post(
+        "/api/v1/handoffs",
+        json={
+            "revision_id": str(uuid4()),
+            "project_id": str(project_id),
+            "stage": "DV",
+            "receiver_user_id": str(RECEIVER_ID),
+        },
+        headers=headers,
+    )
+    assert response.status_code == 201
+    return response.json()

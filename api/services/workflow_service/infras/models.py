@@ -23,6 +23,9 @@ _EVENT_TYPES = "'CREATED', 'SUBMITTED', 'ACCEPTED', 'REJECTED', 'CANCELLED'"
 _DELIVERABLE_KINDS = (
     "'RTL_REVISION', 'HDL_REVISION', 'DV_RESULT', 'SYNTHESIS_RESULT'"
 )
+_STAGE_VALUES = (
+    "'RTL', 'DV', 'SYNTHESIS', 'DFT', 'STA', 'PNR', 'SIGNOFF'"
+)
 
 
 class Base(DeclarativeBase):
@@ -44,6 +47,10 @@ class HandoffModel(Base):
         CheckConstraint(
             f"deliverable_kind IN ({_DELIVERABLE_KINDS})",
             name="ck_workflow_handoffs_deliverable_kind",
+        ),
+        CheckConstraint(
+            f"stage IS NULL OR stage IN ({_STAGE_VALUES})",
+            name="ck_workflow_handoffs_stage",
         ),
         Index(
             "ix_workflow_handoffs_receiver_created",
@@ -74,6 +81,7 @@ class HandoffModel(Base):
         String(32), server_default=text("'RTL_REVISION'")
     )
     deliverable_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
+    stage: Mapped[str | None] = mapped_column(String(16), nullable=True)
     project_id: Mapped[UUID | None] = mapped_column(
         PostgresUUID(as_uuid=True), nullable=True
     )

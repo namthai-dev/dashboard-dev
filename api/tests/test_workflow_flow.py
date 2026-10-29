@@ -1,38 +1,14 @@
-from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
 from services.workflow_service.bootstrap import create_app
-from services.workflow_service.domains.stages import Flow, parse_stages
 from services.workflow_service.interfaces.http.dependencies import (
     get_flow_repository,
 )
 from tests.conftest import auth_headers
-
-
-class FakeFlowRepository:
-    """In-memory flow repository implementing the port."""
-
-    def __init__(self) -> None:
-        self.flows: dict[UUID, Flow] = {}
-
-    async def get(self, project_id: UUID) -> Flow | None:
-        return self.flows.get(project_id)
-
-    async def upsert(self, project_id: UUID, stages: list[dict]) -> Flow:
-        existing = self.flows.get(project_id)
-        now = datetime.now(UTC)
-        flow = Flow(
-            project_id=project_id,
-            stages=parse_stages(stages),
-            version=(existing.version + 1) if existing else 1,
-            created_at=existing.created_at if existing else now,
-            updated_at=now,
-        )
-        self.flows[project_id] = flow
-        return flow
+from tests.workflow_fakes import FakeFlowRepository
 
 
 @pytest.fixture
