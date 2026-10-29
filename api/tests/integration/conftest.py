@@ -25,6 +25,7 @@ SERVICES = (
     "hdl_service",
     "dv_service",
     "synthesis_service",
+    "dft_service",
 )
 
 
