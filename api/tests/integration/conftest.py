@@ -24,6 +24,7 @@ SERVICES = (
     "workflow_service",
     "hdl_service",
     "dv_service",
+    "synthesis_service",
 )
 
 
