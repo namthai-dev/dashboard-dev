@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from services.dv_service.domains.entities import RunStatus
+from services.dv_service.domains.entities import DvTestStatus, RunStatus
 
 
 class DvRunCreate(BaseModel):
@@ -26,6 +26,40 @@ class DvRunResponse(BaseModel):
     status: RunStatus
     error_message: str | None
     version: int
+    bundle_key: str | None
+    bundle_sha256: str | None
+    bundle_size_bytes: int | None
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
+
+
+class DvTestResponse(BaseModel):
+    """Public representation of a discovered testcase."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    run_id: UUID
+    name: str
+    top_module: str
+    status: DvTestStatus
+    exit_code: int | None
+    log_artifact_id: UUID | None
+    vcd_artifact_id: UUID | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class DvPrepareRequest(BaseModel):
+    """The accepted deliverable envelope whose bundle the run should materialize."""
+
+    deliverable: dict
+
+
+class DvPrepareResponse(BaseModel):
+    """A prepared run with its discovered tests and compile inputs."""
+
+    run: DvRunResponse
+    tests: list[DvTestResponse]
+    compile_inputs: list[str]
