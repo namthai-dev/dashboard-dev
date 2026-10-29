@@ -240,6 +240,15 @@ export function HandoffsPage() {
                                 Workspace revision #{releaseRevision.sequence}
                               </span>
                             </span>
+                          ) : handoff.deliverable_kind === "DV_RESULT" ? (
+                            <span className="table__stack">
+                              <span className="table__title">DV results</span>
+                              <span className="table__meta">
+                                {handoff.deliverable.evidence?.counts
+                                  ? `${handoff.deliverable.evidence.counts.passed}/${handoff.deliverable.evidence.counts.total} passed`
+                                  : "Verification results"}
+                              </span>
+                            </span>
                           ) : (
                             <span className="table__meta">
                               Deliverable unavailable

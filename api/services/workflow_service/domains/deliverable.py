@@ -61,6 +61,26 @@ def _bundle_problems(bundle) -> list[str]:
     return problems
 
 
+def _dv_evidence_problems(evidence) -> list[str]:
+    if not isinstance(evidence, dict) or not evidence:
+        return ["evidence is required"]
+
+    problems = []
+    if not isinstance(evidence.get("policy"), dict):
+        problems.append("evidence.policy is required")
+
+    tests = evidence.get("tests")
+    if not isinstance(tests, list) or not tests:
+        problems.append("evidence.tests is required")
+        return problems
+
+    for test in tests:
+        name = test.get("name") if isinstance(test, dict) else None
+        if not isinstance(test, dict) or test.get("status") != "PASS":
+            problems.append(f"evidence test {name or 'unknown'} did not pass")
+    return problems
+
+
 def envelope_problems(
     kind: DeliverableKind,
     deliverable_id,
@@ -87,6 +107,9 @@ def envelope_problems(
         return [*problems, "deliverable is required"]
 
     problems.extend(_consistent(kind, deliverable_id, project_id, deliverable))
-    problems.extend(_evidence_problems(deliverable.get("evidence")))
+    if kind is DeliverableKind.DV_RESULT:
+        problems.extend(_dv_evidence_problems(deliverable.get("evidence")))
+    else:
+        problems.extend(_evidence_problems(deliverable.get("evidence")))
     problems.extend(_bundle_problems(deliverable.get("bundle")))
     return problems

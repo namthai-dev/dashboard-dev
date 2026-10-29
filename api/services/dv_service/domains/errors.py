@@ -36,3 +36,7 @@ class ToolTimeout(Exception):
 
 class InvalidWaveform(Exception):
     """Raised when artifact content is not a supported VCD waveform."""
+
+
+class RunNotPublishable(Exception):
+    """Raised when a run has no successful results to publish."""

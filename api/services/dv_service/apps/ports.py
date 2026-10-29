@@ -6,6 +6,7 @@ from uuid import UUID
 
 from services.dv_service.domains.entities import (
     ArtifactKind,
+    DvRelease,
     DvRun,
     DvRunArtifact,
     DvTest,
@@ -117,6 +118,23 @@ class DvRunRepository(Protocol):
     ) -> DvRunArtifact: ...
 
     async def get_artifact(self, artifact_id: UUID) -> DvRunArtifact | None: ...
+
+    async def artifacts_for_run(self, run_id: UUID) -> list[DvRunArtifact]: ...
+
+    async def get_release_for_run(self, run_id: UUID) -> DvRelease | None: ...
+
+    async def get_release(self, release_id: UUID) -> DvRelease | None: ...
+
+    async def add_release(
+        self,
+        release_id: UUID,
+        run_id: UUID,
+        evidence: dict,
+        bundle_object_key: str,
+        bundle_sha256: str,
+        bundle_size_bytes: int,
+        published_by_user_id: UUID,
+    ) -> DvRelease: ...
 
 
 class DvStorage(Protocol):

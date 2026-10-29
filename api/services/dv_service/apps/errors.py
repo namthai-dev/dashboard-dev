@@ -7,6 +7,7 @@ from services.dv_service.domains.errors import (
     DvRunNotPreparable,
     InvalidWaveform,
     QueueUnavailable,
+    RunNotPublishable,
     ToolTimeout,
     UnsafeArchive,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "DvRunNotPreparable",
     "InvalidWaveform",
     "QueueUnavailable",
+    "RunNotPublishable",
     "ToolTimeout",
     "UnsafeArchive",
 ]

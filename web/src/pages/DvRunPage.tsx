@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { Banner } from "../components/Banner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { NewHandoffDialog } from "../components/create/NewHandoffDialog";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { LoadingState } from "../components/LoadingState";
@@ -17,12 +18,19 @@ import {
   getDvRun,
   getDvWaveform,
   listDvTests,
+  publishDvRun,
 } from "../services/dv";
 import { getHandoff } from "../services/handoffs";
 import { ApiError } from "../services/http";
 import { getProject } from "../services/projects";
 import { useBreadcrumbs } from "../stores/breadcrumbs";
-import type { DvRun, DvTest, HandoffDetail, Project } from "../types";
+import type {
+  DeliverableEnvelope,
+  DvRun,
+  DvTest,
+  HandoffDetail,
+  Project,
+} from "../types";
 
 const POLL_INTERVAL_MS = 2000;
 
@@ -106,6 +114,7 @@ function TestOutput({ test }: { test: DvTest }) {
 
 export function DvRunPage() {
   const { runId = "" } = useParams<{ runId: string }>();
+  const navigate = useNavigate();
 
   const { data, error, loading, reload } = useApiQuery(
     async () => {
@@ -133,6 +142,10 @@ export function DvRunPage() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const [release, setRelease] = useState<DeliverableEnvelope | null>(null);
+  const [handoffOpen, setHandoffOpen] = useState(false);
 
   useBreadcrumbs([
     { label: "Projects", to: "/projects" },
@@ -158,6 +171,22 @@ export function DvRunPage() {
       );
     } finally {
       setCancelling(false);
+    }
+  }
+
+  async function handlePublish() {
+    setPublishError(null);
+    setPublishing(true);
+    try {
+      const envelope = await publishDvRun(runId);
+      setRelease(envelope);
+      setHandoffOpen(true);
+    } catch (cause) {
+      setPublishError(
+        cause instanceof Error ? cause.message : "Something went wrong",
+      );
+    } finally {
+      setPublishing(false);
     }
   }
 
@@ -202,6 +231,14 @@ export function DvRunPage() {
           <>
             <StatusBadge status={run.status} />
             <button
+              className="button button--primary button--small"
+              type="button"
+              onClick={handlePublish}
+              disabled={run.status !== "SUCCEEDED" || publishing}
+            >
+              {publishing ? "Publishing…" : "Publish & hand off"}
+            </button>
+            <button
               className="button button--ghost button--small"
               type="button"
               onClick={() => {
@@ -217,6 +254,7 @@ export function DvRunPage() {
       />
 
       {run.error_message && <Banner tone="error">{run.error_message}</Banner>}
+      {publishError && <Banner tone="error">{publishError}</Banner>}
 
       <section className="panel" aria-labelledby="dv-run-summary-title">
         <h2 className="panel__title" id="dv-run-summary-title">
@@ -321,6 +359,18 @@ export function DvRunPage() {
       </section>
 
       {selectedTest && <TestOutput key={selectedTest.id} test={selectedTest} />}
+
+      {release && (
+        <NewHandoffDialog
+          deliverableKind="DV_RESULT"
+          deliverableId={release.deliverable_id}
+          projectId={release.project_id}
+          deliverable={release}
+          open={handoffOpen}
+          onOpenChange={setHandoffOpen}
+          onCreated={(handoffId) => navigate(`/handoffs/${handoffId}`)}
+        />
+      )}
 
       <ConfirmDialog
         open={cancelOpen}

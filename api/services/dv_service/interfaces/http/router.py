@@ -4,7 +4,7 @@ from typing import BinaryIO
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -17,10 +17,17 @@ from services.dv_service.apps.errors import (
     DvRunNotPreparable,
     InvalidWaveform,
     QueueUnavailable,
+    RunNotPublishable,
 )
 from services.dv_service.apps.ports import DvStorage
 from services.dv_service.apps.prepare import (
     prepare_run as prepare_run_use_case,
+)
+from services.dv_service.apps.publish import (
+    get_release as get_release_use_case,
+)
+from services.dv_service.apps.publish import (
+    publish_run as publish_run_use_case,
 )
 from services.dv_service.apps.runs import (
     cancel_run as cancel_run_use_case,
@@ -46,6 +53,7 @@ from services.dv_service.interfaces.http.dependencies import (
     WaveformLimitsDep,
 )
 from services.dv_service.interfaces.http.schemas import (
+    DeliverableResponse,
     DvPrepareRequest,
     DvPrepareResponse,
     DvRunCreate,
@@ -83,10 +91,18 @@ _ERRORS: dict[type[Exception], tuple[int, str]] = {
         status.HTTP_502_BAD_GATEWAY,
         "Job queue unavailable",
     ),
+    RunNotPublishable: (
+        status.HTTP_409_CONFLICT,
+        "Run cannot be published",
+    ),
 }
 
 
-_DETAILED_ERRORS = {BundleIntegrityError, DiscoveryFailed}
+_DETAILED_ERRORS = {
+    BundleIntegrityError,
+    DiscoveryFailed,
+    RunNotPublishable,
+}
 
 
 @contextmanager
@@ -195,6 +211,49 @@ async def list_run_tests(
         await get_run_use_case(repository, run_id)
     tests = await repository.tests(run_id)
     return [DvTestResponse.model_validate(test) for test in tests]
+
+
+@router.post(
+    "/runs/{run_id}/publish",
+    status_code=status.HTTP_201_CREATED,
+    response_model=DeliverableResponse,
+)
+async def publish_run(
+    run_id: UUID,
+    repository: DvRunRepositoryDep,
+    storage: DvStorageDep,
+    max_bundle_bytes: MaxBundleBytesDep,
+    max_uncompressed_bytes: MaxUncompressedBytesDep,
+    current_user_id: CurrentUserId,
+    response: Response,
+) -> DeliverableResponse:
+    """Publish a succeeded run's results as an immutable DV_RESULT deliverable."""
+    with _translate_errors():
+        envelope, created = await publish_run_use_case(
+            repository,
+            storage,
+            run_id,
+            current_user_id,
+            max_bundle_bytes,
+            max_uncompressed_bytes,
+        )
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return DeliverableResponse.model_validate(envelope)
+
+
+@router.get(
+    "/runs/{run_id}/release", response_model=DeliverableResponse
+)
+async def get_run_release(
+    run_id: UUID,
+    repository: DvRunRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> DeliverableResponse:
+    """Return a run's published DV_RESULT envelope, or 409 when unpublished."""
+    with _translate_errors():
+        envelope = await get_release_use_case(repository, run_id)
+    return DeliverableResponse.model_validate(envelope)
 
 
 def _content_disposition(filename: str) -> str:
