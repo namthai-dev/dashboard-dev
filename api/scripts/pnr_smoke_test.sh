@@ -13,6 +13,8 @@ if [ ! -f "$LIBERTY" ]; then
     exit 1
 fi
 
+mkdir -p "$WORKDIR/build"
+
 cat > "$WORKDIR/design.v" <<'EOF'
 module smoke(input clk, input a, output y);
   wire n;
@@ -22,20 +24,19 @@ module smoke(input clk, input a, output y);
 endmodule
 EOF
 
-mkdir -p "$WORKDIR/build"
+printf 'smoke\n' > "$WORKDIR/build/top.txt"
+printf 'create_clock -name clk -period 10 [get_ports clk]\n' > "$WORKDIR/build/constraints.sdc"
+
 yosys -p "read_verilog -sv $WORKDIR/design.v; synth -top smoke; write_verilog -noattr $WORKDIR/build/netlist.v"
 
-export NETLIST="$WORKDIR/build/netlist.v"
-export TOP=smoke
-export OUT_PREFIX="$WORKDIR/build/smoke"
-
+cd "$WORKDIR"
 if ! openroad -exit /usr/local/share/pnr/flow.tcl > "$WORKDIR/build/flow.log" 2>&1; then
     cat "$WORKDIR/build/flow.log" >&2
     echo "OpenROAD smoke flow failed" >&2
     exit 1
 fi
 
-for output in "$WORKDIR/build/smoke.def" "$WORKDIR/build/smoke.gds"; do
+for output in "$WORKDIR/build/pnr.def" "$WORKDIR/build/pnr.gds"; do
     if [ ! -s "$output" ]; then
         cat "$WORKDIR/build/flow.log" >&2
         echo "missing or empty output: $output" >&2
@@ -48,5 +49,5 @@ if [ ! -s "$WORKDIR/build/flow.log" ]; then
     exit 1
 fi
 
-echo "PnR smoke test produced $(wc -c < "$WORKDIR/build/smoke.def") bytes of DEF"
-echo "PnR smoke test produced $(wc -c < "$WORKDIR/build/smoke.gds") bytes of GDS"
+echo "PnR smoke test produced $(wc -c < "$WORKDIR/build/pnr.def") bytes of DEF"
+echo "PnR smoke test produced $(wc -c < "$WORKDIR/build/pnr.gds") bytes of GDS"

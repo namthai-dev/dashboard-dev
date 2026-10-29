@@ -6,10 +6,17 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.pnr_service.apps.ports import PnrRunRepository
+from services.pnr_service.apps.ports import PnrRunRepository, PnrStorage, RunQueue
 from services.pnr_service.infras.database import get_session
+from services.pnr_service.infras.queue import get_pnr_queue
 from services.pnr_service.infras.repository import SqlAlchemyPnrRunRepository
-from services.pnr_service.settings import AUTH_ALGORITHM, AUTH_SECRET_KEY
+from services.pnr_service.infras.storage import get_pnr_storage
+from services.pnr_service.settings import (
+    AUTH_ALGORITHM,
+    AUTH_SECRET_KEY,
+    PNR_MAX_BUNDLE_BYTES,
+    PNR_MAX_UNCOMPRESSED_BYTES,
+)
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
@@ -22,6 +29,26 @@ def get_pnr_run_repository(session: SessionDep) -> PnrRunRepository:
 
 
 PnrRunRepositoryDep = Annotated[PnrRunRepository, Depends(get_pnr_run_repository)]
+
+PnrStorageDep = Annotated[PnrStorage, Depends(get_pnr_storage)]
+
+RunQueueDep = Annotated[RunQueue, Depends(get_pnr_queue)]
+
+
+def get_max_bundle_bytes() -> int:
+    """Return the byte cap applied to a deliverable bundle."""
+    return PNR_MAX_BUNDLE_BYTES
+
+
+MaxBundleBytesDep = Annotated[int, Depends(get_max_bundle_bytes)]
+
+
+def get_max_uncompressed_bytes() -> int:
+    """Return the byte cap applied to an extracted deliverable bundle."""
+    return PNR_MAX_UNCOMPRESSED_BYTES
+
+
+MaxUncompressedBytesDep = Annotated[int, Depends(get_max_uncompressed_bytes)]
 
 
 def get_current_user_id(

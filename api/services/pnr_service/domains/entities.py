@@ -26,6 +26,9 @@ class PnrRun:
     metrics: dict | None
     error_message: str | None
     version: int
+    bundle_key: str | None
+    bundle_sha256: str | None
+    bundle_size_bytes: int | None
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
@@ -34,3 +37,34 @@ class PnrRun:
     def can_cancel(self) -> bool:
         """Only a queued run can be cancelled; terminal states are immutable."""
         return self.status is RunStatus.QUEUED
+
+    @property
+    def can_prepare(self) -> bool:
+        """Only a queued run can take on a deliverable bundle."""
+        return self.status is RunStatus.QUEUED
+
+
+class ArtifactKind(StrEnum):
+    """Kind of file a PnR run produces."""
+
+    DEF = "DEF"
+    GDS = "GDS"
+    LOG = "LOG"
+    REPORT = "REPORT"
+    DRC = "DRC"
+    SCRIPT = "SCRIPT"
+
+
+@dataclass(frozen=True)
+class PnrRunArtifact:
+    """A file a PnR run uploaded."""
+
+    id: UUID
+    run_id: UUID
+    kind: ArtifactKind
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    object_key: str
+    created_at: datetime
