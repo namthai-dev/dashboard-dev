@@ -30,8 +30,8 @@ class StaRun:
     project_id: UUID
     handoff_id: UUID
     deliverable_id: UUID
-    netlist_artifact_id: UUID
-    constraints_artifact_id: UUID
+    netlist_artifact_id: UUID | None
+    constraints_artifact_id: UUID | None
     corner: str
     status: RunStatus
     metrics: dict | None
@@ -68,3 +68,17 @@ class StaRunArtifact:
     sha256: str
     object_key: str
     created_at: datetime
+
+
+@dataclass(frozen=True)
+class StaRelease:
+    """An immutable publication of an STA run's metrics and bundle."""
+
+    id: UUID
+    run_id: UUID
+    evidence: dict
+    bundle_object_key: str
+    bundle_sha256: str
+    bundle_size_bytes: int
+    published_by_user_id: UUID
+    published_at: datetime

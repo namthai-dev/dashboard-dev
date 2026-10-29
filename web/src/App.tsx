@@ -16,6 +16,7 @@ import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { RevisionDetailPage } from "./pages/RevisionDetailPage";
 import { RevisionPage } from "./pages/RevisionPage";
+import { StaRunPage } from "./pages/StaRunPage";
 import { SynthesisRunPage } from "./pages/SynthesisRunPage";
 import { WorkspacePage } from "./pages/WorkspacePage";
 import { AuthProvider } from "./stores/auth";
@@ -51,6 +52,7 @@ export function App() {
                 element={<SynthesisRunPage />}
               />
               <Route path="/dft/runs/:runId" element={<DftRunPage />} />
+              <Route path="/sta/runs/:runId" element={<StaRunPage />} />
               <Route
                 path="/revisions/:revisionId"
                 element={<RevisionDetailPage />}

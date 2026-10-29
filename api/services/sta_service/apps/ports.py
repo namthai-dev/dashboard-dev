@@ -7,6 +7,7 @@ from uuid import UUID
 from services.sta_service.domains.entities import (
     ArtifactKind,
     RunStatus,
+    StaRelease,
     StaRun,
     StaRunArtifact,
 )
@@ -53,8 +54,8 @@ class StaRunRepository(Protocol):
         project_id: UUID,
         handoff_id: UUID,
         deliverable_id: UUID,
-        netlist_artifact_id: UUID,
-        constraints_artifact_id: UUID,
+        netlist_artifact_id: UUID | None,
+        constraints_artifact_id: UUID | None,
         corner: str,
         created_by_user_id: UUID,
     ) -> StaRun: ...
@@ -100,6 +101,21 @@ class StaRunRepository(Protocol):
     async def artifacts_for_run(self, run_id: UUID) -> list[StaRunArtifact]: ...
 
     async def get_artifact(self, artifact_id: UUID) -> StaRunArtifact | None: ...
+
+    async def get_release_for_run(self, run_id: UUID) -> StaRelease | None: ...
+
+    async def get_release(self, release_id: UUID) -> StaRelease | None: ...
+
+    async def add_release(
+        self,
+        release_id: UUID,
+        run_id: UUID,
+        evidence: dict,
+        bundle_object_key: str,
+        bundle_sha256: str,
+        bundle_size_bytes: int,
+        published_by_user_id: UUID,
+    ) -> StaRelease: ...
 
 
 class StaStorage(Protocol):

@@ -156,6 +156,8 @@ export function NewHandoffDialog({
               ? "Sends these synthesis results to another engineer for review."
               : deliverableKind === "DFT_RESULT"
                 ? "Sends these DFT results to another engineer for review."
+                : deliverableKind === "STA_RESULT"
+                  ? "Sends these timing results to another engineer for review."
                 : "Sends this sealed revision to another engineer for review."
       }
       submitLabel="Create handoff"

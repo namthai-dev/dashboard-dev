@@ -255,9 +255,21 @@ export function HandoffsPage() {
                                 Synthesis results
                               </span>
                               <span className="table__meta">
-                                {handoff.deliverable.evidence?.metrics
+                                {handoff.deliverable.evidence?.metrics &&
+                                "cells" in handoff.deliverable.evidence.metrics
                                   ? `${handoff.deliverable.evidence.metrics.cells ?? "?"} cells`
                                   : "QoR metrics"}
+                              </span>
+                            </span>
+                          ) : handoff.deliverable_kind === "STA_RESULT" ? (
+                            <span className="table__stack">
+                              <span className="table__title">STA results</span>
+                              <span className="table__meta">
+                                {handoff.deliverable.evidence?.metrics &&
+                                "wns" in handoff.deliverable.evidence.metrics &&
+                                handoff.deliverable.evidence.metrics.wns != null
+                                  ? `WNS ${handoff.deliverable.evidence.metrics.wns}`
+                                  : "Timing reports"}
                               </span>
                             </span>
                           ) : handoff.deliverable_kind === "DFT_RESULT" ? (

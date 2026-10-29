@@ -133,6 +133,8 @@ def envelope_problems(
                 deliverable.get("evidence"), result_key="summary"
             )
         )
+    elif kind is DeliverableKind.STA_RESULT:
+        problems.extend(_result_evidence_problems(deliverable.get("evidence")))
     else:
         problems.extend(_evidence_problems(deliverable.get("evidence")))
     problems.extend(_bundle_problems(deliverable.get("bundle")))
