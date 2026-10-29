@@ -17,6 +17,7 @@ import { ProjectsPage } from "./pages/ProjectsPage";
 import { RevisionDetailPage } from "./pages/RevisionDetailPage";
 import { RevisionPage } from "./pages/RevisionPage";
 import { PnrRunPage } from "./pages/PnrRunPage";
+import { SignoffPage } from "./pages/SignoffPage";
 import { StaRunPage } from "./pages/StaRunPage";
 import { SynthesisRunPage } from "./pages/SynthesisRunPage";
 import { WorkspacePage } from "./pages/WorkspacePage";
@@ -40,6 +41,10 @@ export function App() {
             <Route element={<AppShell />}>
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+              <Route
+                path="/projects/:projectId/signoff"
+                element={<SignoffPage />}
+              />
               <Route path="/workspaces/:workspaceId" element={<WorkspacePage />} />
               <Route
                 path="/workspaces/:workspaceId/revisions/:revisionId"

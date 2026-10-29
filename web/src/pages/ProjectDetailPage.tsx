@@ -93,6 +93,12 @@ export function ProjectDetailPage() {
         description={projectRecord.description ?? undefined}
         actions={
           <>
+            <Link
+              className="button button--ghost button--small"
+              to={`/projects/${projectId}/signoff`}
+            >
+              Signoff
+            </Link>
             <Button variant="outline" onClick={() => setCreatingModule(true)}>
               New module
             </Button>
