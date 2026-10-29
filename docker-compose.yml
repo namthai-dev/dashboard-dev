@@ -19,6 +19,11 @@ services:
     image: redis:8-alpine
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   minio:
     # minio/minio was removed from Docker Hub; pgsty/minio publishes the same server.
@@ -56,7 +61,7 @@ services:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
       minio:
         condition: service_started
 
@@ -77,9 +82,10 @@ services:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
       minio:
         condition: service_started
+    restart: unless-stopped
 
   web:
     build: ./web
