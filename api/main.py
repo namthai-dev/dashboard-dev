@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from services.auth_service.interfaces.http.router import router as auth_router
+from services.dv_service.interfaces.http.router import router as dv_router
 from services.hdl_service.infras.queue import close_job_queue
 from services.hdl_service.interfaces.http.router import router as hdl_router
 from services.project_service.interfaces.http.router import router as project_router
@@ -32,6 +33,7 @@ def create_app() -> FastAPI:
     app.include_router(rtl_router)
     app.include_router(workflow_router)
     app.include_router(hdl_router)
+    app.include_router(dv_router)
 
     @app.get("/health")
     def health() -> dict[str, str]:

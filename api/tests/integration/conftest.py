@@ -23,6 +23,7 @@ SERVICES = (
     "rtl_service",
     "workflow_service",
     "hdl_service",
+    "dv_service",
 )
 
 
