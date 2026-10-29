@@ -6,7 +6,12 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.dv_service.apps.ports import DvRunRepository, DvStorage, RunQueue
+from services.dv_service.apps.ports import (
+    DvRunRepository,
+    DvStorage,
+    RunQueue,
+    WaveformLimits,
+)
 from services.dv_service.infras.database import get_session
 from services.dv_service.infras.queue import get_run_queue
 from services.dv_service.infras.repository import SqlAlchemyDvRunRepository
@@ -16,6 +21,9 @@ from services.dv_service.settings import (
     AUTH_SECRET_KEY,
     DV_MAX_BUNDLE_BYTES,
     DV_MAX_UNCOMPRESSED_BYTES,
+    DV_MAX_WAVEFORM_BYTES,
+    DV_MAX_WAVEFORM_CHANGES,
+    DV_MAX_WAVEFORM_SIGNALS,
 )
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -49,6 +57,18 @@ def get_max_uncompressed_bytes() -> int:
 
 
 MaxUncompressedBytesDep = Annotated[int, Depends(get_max_uncompressed_bytes)]
+
+
+def get_waveform_limits() -> WaveformLimits:
+    """Return the byte, signal, and change caps applied to waveforms."""
+    return WaveformLimits(
+        max_bytes=DV_MAX_WAVEFORM_BYTES,
+        max_signals=DV_MAX_WAVEFORM_SIGNALS,
+        max_changes=DV_MAX_WAVEFORM_CHANGES,
+    )
+
+
+WaveformLimitsDep = Annotated[WaveformLimits, Depends(get_waveform_limits)]
 
 
 def get_current_user_id(

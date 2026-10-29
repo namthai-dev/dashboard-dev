@@ -1,8 +1,12 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import BinaryIO
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
+from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
 from services.dv_service.apps.errors import (
     BundleIntegrityError,
@@ -11,8 +15,10 @@ from services.dv_service.apps.errors import (
     DvRunNotCancellable,
     DvRunNotFound,
     DvRunNotPreparable,
+    InvalidWaveform,
     QueueUnavailable,
 )
+from services.dv_service.apps.ports import DvStorage
 from services.dv_service.apps.prepare import (
     prepare_run as prepare_run_use_case,
 )
@@ -28,6 +34,8 @@ from services.dv_service.apps.runs import (
 from services.dv_service.apps.runs import (
     list_runs as list_runs_use_case,
 )
+from services.dv_service.apps.waveform import Waveform, parse_vcd
+from services.dv_service.domains.entities import ArtifactKind
 from services.dv_service.interfaces.http.dependencies import (
     CurrentUserId,
     DvRunRepositoryDep,
@@ -35,6 +43,7 @@ from services.dv_service.interfaces.http.dependencies import (
     MaxBundleBytesDep,
     MaxUncompressedBytesDep,
     RunQueueDep,
+    WaveformLimitsDep,
 )
 from services.dv_service.interfaces.http.schemas import (
     DvPrepareRequest,
@@ -42,6 +51,8 @@ from services.dv_service.interfaces.http.schemas import (
     DvRunCreate,
     DvRunResponse,
     DvTestResponse,
+    WaveformResponse,
+    WaveformSignalResponse,
 )
 
 router = APIRouter(prefix="/api/v1/dv", tags=["dv"])
@@ -171,3 +182,119 @@ async def prepare_run(
         tests=[DvTestResponse.model_validate(test) for test in tests],
         compile_inputs=compile_inputs,
     )
+
+
+@router.get("/runs/{run_id}/tests", response_model=list[DvTestResponse])
+async def list_run_tests(
+    run_id: UUID,
+    repository: DvRunRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> list[DvTestResponse]:
+    """Return a run's discovered testcases with their outcomes."""
+    with _translate_errors():
+        await get_run_use_case(repository, run_id)
+    tests = await repository.tests(run_id)
+    return [DvTestResponse.model_validate(test) for test in tests]
+
+
+def _content_disposition(filename: str) -> str:
+    """Build a Latin-1-safe Content-Disposition with an RFC 5987 UTF-8 filename."""
+    fallback = filename.encode("ascii", "ignore").decode()
+    fallback = (
+        fallback.replace('"', "").replace("\r", "").replace("\n", "").strip()
+        or "artifact"
+    )
+    return (
+        f'attachment; filename="{fallback}"; '
+        f"filename*=UTF-8''{quote(filename, safe='')}"
+    )
+
+
+def _read_blob(storage: DvStorage, object_key: str) -> bytes:
+    """Read an artifact blob, closing the stream afterwards."""
+    stream: BinaryIO = storage.open(object_key)
+    try:
+        return stream.read()
+    finally:
+        stream.close()
+
+
+def _waveform_response(waveform: Waveform) -> WaveformResponse:
+    return WaveformResponse(
+        timescale=waveform.timescale,
+        end_time=waveform.end_time,
+        truncated=waveform.truncated,
+        signals=[
+            WaveformSignalResponse(
+                id=signal.identifier,
+                name=signal.name,
+                scope=signal.scope,
+                width=signal.width,
+                changes=signal.changes,
+            )
+            for signal in waveform.signals
+        ],
+    )
+
+
+@router.get("/run-artifacts/{artifact_id}/download")
+async def download_artifact(
+    artifact_id: UUID,
+    repository: DvRunRepositoryDep,
+    storage: DvStorageDep,
+    current_user_id: CurrentUserId,
+) -> StreamingResponse:
+    """Stream a DV run artifact as an attachment."""
+    artifact = await repository.get_artifact(artifact_id)
+    if artifact is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Artifact not found"
+        )
+    stream = await run_in_threadpool(storage.open, artifact.object_key)
+    return StreamingResponse(
+        stream,
+        media_type=artifact.content_type,
+        headers={"Content-Disposition": _content_disposition(artifact.filename)},
+    )
+
+
+@router.get(
+    "/run-artifacts/{artifact_id}/waveform", response_model=WaveformResponse
+)
+async def get_artifact_waveform(
+    artifact_id: UUID,
+    repository: DvRunRepositoryDep,
+    storage: DvStorageDep,
+    limits: WaveformLimitsDep,
+    current_user_id: CurrentUserId,
+) -> WaveformResponse:
+    """Parse a stored VCD artifact into signals and value changes."""
+    artifact = await repository.get_artifact(artifact_id)
+    if artifact is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Artifact not found"
+        )
+    if artifact.kind != ArtifactKind.VCD:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Artifact is not a VCD waveform",
+        )
+    if artifact.size_bytes > limits.max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="Waveform too large",
+        )
+    try:
+        data = await run_in_threadpool(_read_blob, storage, artifact.object_key)
+        waveform = await run_in_threadpool(
+            parse_vcd,
+            data,
+            max_signals=limits.max_signals,
+            max_changes=limits.max_changes,
+        )
+    except InvalidWaveform as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid waveform",
+        ) from error
+    return _waveform_response(waveform)

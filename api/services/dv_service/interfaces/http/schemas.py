@@ -63,3 +63,22 @@ class DvPrepareResponse(BaseModel):
     run: DvRunResponse
     tests: list[DvTestResponse]
     compile_inputs: list[str]
+
+
+class WaveformSignalResponse(BaseModel):
+    """One VCD signal with its value changes."""
+
+    id: str
+    name: str
+    scope: str
+    width: int
+    changes: list[tuple[int, str]]
+
+
+class WaveformResponse(BaseModel):
+    """Parsed VCD content bounded by the configured caps."""
+
+    timescale: str
+    end_time: int
+    truncated: bool
+    signals: list[WaveformSignalResponse]

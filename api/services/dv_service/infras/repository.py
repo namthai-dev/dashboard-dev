@@ -238,6 +238,10 @@ class SqlAlchemyDvRunRepository:
         await self._session.refresh(model)
         return _artifact_to_domain(model)
 
+    async def get_artifact(self, artifact_id: UUID) -> DvRunArtifact | None:
+        model = await self._session.get(DvRunArtifactModel, artifact_id)
+        return _artifact_to_domain(model) if model is not None else None
+
     async def tests(self, run_id: UUID) -> list[DvTest]:
         models = await self._session.scalars(
             select(DvTestModel)

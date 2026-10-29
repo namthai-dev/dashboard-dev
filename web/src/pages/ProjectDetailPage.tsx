@@ -12,6 +12,7 @@ import { ProjectOverview } from "../components/project/ProjectOverview";
 import { Button } from "../components/ui/button";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { ApiError } from "../services/http";
+import { listDvRuns } from "../services/dv";
 import { getProject } from "../services/projects";
 import { listModules } from "../services/rtl";
 import { listWorkspaces } from "../services/workspaces";
@@ -31,6 +32,7 @@ export function ProjectDetailPage() {
         getProject(projectId),
         listModules(projectId),
         listWorkspaces(projectId),
+        listDvRuns(projectId),
       ]),
     [projectId],
   );
@@ -82,7 +84,7 @@ export function ProjectDetailPage() {
     return null;
   }
 
-  const [projectRecord, modules, workspaces] = data;
+  const [projectRecord, modules, workspaces, dvRuns] = data;
 
   return (
     <>
@@ -122,6 +124,7 @@ export function ProjectDetailPage() {
         <ProjectOverview
           project={projectRecord}
           workspaces={workspaces}
+          dvRuns={dvRuns}
           moduleCount={modules.length}
           onNewWorkspace={() => setCreatingWorkspace(true)}
         />

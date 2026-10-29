@@ -4,6 +4,7 @@ import { AppShell } from "./components/AppShell";
 import { GuestOnly } from "./components/GuestOnly";
 import { RequireAuth } from "./components/RequireAuth";
 import { AuthPage } from "./pages/AuthPage";
+import { DvRunPage } from "./pages/DvRunPage";
 import { HandoffDetailPage } from "./pages/HandoffDetailPage";
 import { HandoffsPage } from "./pages/HandoffsPage";
 import { HomePage } from "./pages/HomePage";
@@ -42,6 +43,7 @@ export function App() {
               />
               <Route path="/modules/:moduleId" element={<ModuleDetailPage />} />
               <Route path="/jobs/:jobId" element={<JobPage />} />
+              <Route path="/dv/runs/:runId" element={<DvRunPage />} />
               <Route
                 path="/revisions/:revisionId"
                 element={<RevisionDetailPage />}

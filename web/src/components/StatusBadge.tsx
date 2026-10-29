@@ -1,11 +1,17 @@
 import type {
+  DvTestStatus,
   HandoffStatus,
   JobStatus,
   ModuleStatus,
   RevisionStatus,
 } from "../types";
 
-type Status = ModuleStatus | RevisionStatus | HandoffStatus | JobStatus;
+type Status =
+  | ModuleStatus
+  | RevisionStatus
+  | HandoffStatus
+  | JobStatus
+  | DvTestStatus;
 
 const LABELS: Record<Status, string> = {
   ACTIVE: "Active",
@@ -21,6 +27,9 @@ const LABELS: Record<Status, string> = {
   RUNNING: "Running",
   SUCCEEDED: "Succeeded",
   FAILED: "Failed",
+  PENDING: "Pending",
+  PASS: "Pass",
+  FAIL: "Fail",
 };
 
 export function StatusBadge({ status }: { status: Status }) {
