@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 from starlette.concurrency import run_in_threadpool
 
-from services.dv_service.apps.ports import DvRunRepository, DvStorage
+from services.dv_service.apps.ports import DvRunRepository, DvStorage, RunQueue
 from services.dv_service.domains.entities import (
     DvRun,
     DvTest,
@@ -65,7 +65,7 @@ def _bundle_ref(deliverable: dict, run: DvRun) -> BundleRef:
     return BundleRef(object_key, sha256, size_bytes)
 
 
-def _read_object(storage: DvStorage, key: str) -> bytes:
+def read_object(storage: DvStorage, key: str) -> bytes:
     stream: BinaryIO = storage.open(key)
     try:
         return stream.read()
@@ -73,7 +73,7 @@ def _read_object(storage: DvStorage, key: str) -> bytes:
         stream.close()
 
 
-def _extract(data: bytes, workdir: Path, max_uncompressed_bytes: int) -> list[str]:
+def extract_bundle(data: bytes, workdir: Path, max_uncompressed_bytes: int) -> list[str]:
     """Extract a bundle into workdir and return its written file paths."""
     paths = []
     total = 0
@@ -135,15 +135,16 @@ async def _fail(repository: DvRunRepository, run_id: UUID, message: str) -> None
 async def prepare_run(
     repository: DvRunRepository,
     storage: DvStorage,
+    queue: RunQueue,
     run_id: UUID,
     deliverable: dict,
     max_bundle_bytes: int,
     max_uncompressed_bytes: int,
 ) -> tuple[DvRun, list[DvTest], list[str]]:
-    """Fetch a run's deliverable bundle and record the testcases it contains.
+    """Fetch a run's deliverable bundle, record its testcases, and queue it.
 
     Returns the run, its tests, and the discovered compile inputs. A repeated
-    call returns the already discovered tests unchanged.
+    call re-queues a still-queued run and returns the already discovered tests.
     """
     run = await repository.get(run_id)
     if run is None:
@@ -151,6 +152,8 @@ async def prepare_run(
 
     existing = await repository.tests(run_id)
     if existing:
+        if run.can_prepare:
+            await queue.enqueue(run_id)
         return run, existing, []
 
     if not run.can_prepare:
@@ -163,7 +166,7 @@ async def prepare_run(
         raise BundleIntegrityError(message)
 
     try:
-        data = await run_in_threadpool(_read_object, storage, bundle.object_key)
+        data = await run_in_threadpool(read_object, storage, bundle.object_key)
     except BundleIntegrityError as error:
         await _fail(repository, run_id, str(error))
         raise
@@ -179,7 +182,7 @@ async def prepare_run(
     try:
         try:
             paths = await run_in_threadpool(
-                _extract, data, workdir, max_uncompressed_bytes
+                extract_bundle, data, workdir, max_uncompressed_bytes
             )
         except (BundleIntegrityError, UnsafeArchive, zipfile.BadZipFile) as error:
             message = f"Deliverable bundle rejected: {error}"
@@ -219,4 +222,5 @@ async def prepare_run(
     )
     if updated is None:
         raise DvRunNotPreparable
+    await queue.enqueue(run_id)
     return updated, tests, compile_inputs

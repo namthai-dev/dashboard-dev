@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: install up down run worker migrate-up migration-create test lint logs status
+.PHONY: install up down run worker worker-dv migrate-up migration-create test lint logs status
 
 install:
 	cd api && uv sync
@@ -20,6 +20,9 @@ run:
 
 worker:
 	cd api && uv run python -m services.hdl_service.worker
+
+worker-dv:
+	cd api && uv run python -m services.dv_service.worker
 
 migrate-up:
 	cd api && uv run alembic -c migrations/$(SERVICE)/alembic.ini upgrade head

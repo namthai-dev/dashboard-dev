@@ -5,6 +5,8 @@ from services.dv_service.domains.errors import (
     DvRunNotCancellable,
     DvRunNotFound,
     DvRunNotPreparable,
+    QueueUnavailable,
+    ToolTimeout,
     UnsafeArchive,
 )
 
@@ -15,5 +17,7 @@ __all__ = [
     "DvRunNotCancellable",
     "DvRunNotFound",
     "DvRunNotPreparable",
+    "QueueUnavailable",
+    "ToolTimeout",
     "UnsafeArchive",
 ]

@@ -87,6 +87,29 @@ services:
         condition: service_started
     restart: unless-stopped
 
+  dv-worker:
+    build:
+      context: ./api
+      dockerfile: Dockerfile.worker
+    command: ["python", "-m", "services.dv_service.worker"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://asic:asic@postgres:5432/asic
+      AUTH_SECRET_KEY: local-dev-only-change-me-please-32-bytes
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: asic
+      MINIO_SECRET_KEY: asic-secret
+      MINIO_BUCKET: asic-artifacts
+      MINIO_SECURE: "false"
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    restart: unless-stopped
+
   web:
     build: ./web
     environment:
