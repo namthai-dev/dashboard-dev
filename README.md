@@ -76,6 +76,31 @@ Compose profile:
 docker compose --profile signoff up -d sta-worker
 ```
 
+### PnR toolchain image
+
+`api/Dockerfile.pnr` builds the OpenROAD image used only by the PnR worker.
+It is large (expect several GB and a long first build) and is not part of the
+API or web builds.
+
+- Base image `openroad/orfs:26Q4-236-g7bf5a814e`, pinned by digest
+  `sha256:40bd366f13b01cfbcf1963668a3005be9e7c95e3d4f27bca338c64e74d0eaa9c`.
+- Sky130 PDK built from `open-pdks` commit
+  `f55b79336b96b4d0a90abec0bdebdee4f4c34ab3` into `/opt/pdk` (`sky130A`).
+  The PDK is SkyWater's, licensed Apache-2.0.
+- The only flow the worker can run is the fixed
+  `api/scripts/pnr_flow.tcl` (floorplan, placement, CTS, routing, DEF/GDS
+  output). Users cannot supply arbitrary Tcl.
+
+```bash
+make pnr-image   # docker build -t asic-pnr -f api/Dockerfile.pnr api
+make pnr-smoke   # synthesizes a tiny design and requires DEF and GDS output
+docker compose --profile signoff up -d pnr-worker
+```
+
+If building the image locally is too costly, use the pinned upstream
+`openroad/orfs` image plus a prebuilt PDK at `/opt/pdk`; the worker only needs
+`openroad`, `yosys`, and `sky130A`.
+
 ## Developer commands
 
 ```bash
