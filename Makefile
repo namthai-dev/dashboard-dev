@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: install up down run worker worker-dv worker-synthesis sta-image sta-smoke migrate-up migration-create test lint logs status
+.PHONY: install up down run worker worker-dv worker-synthesis worker-sta sta-image sta-smoke migrate-up migration-create test lint logs status
 
 install:
 	cd api && uv sync
@@ -26,6 +26,9 @@ worker-dv:
 
 worker-synthesis:
 	cd api && uv run python -m services.synthesis_service.worker
+
+worker-sta:
+	cd api && uv run python -m services.sta_service.worker
 
 sta-image:
 	docker build -t asic-sta -f api/Dockerfile.sta api

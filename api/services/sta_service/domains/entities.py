@@ -14,6 +14,14 @@ class RunStatus(StrEnum):
     CANCELLED = "CANCELLED"
 
 
+class ArtifactKind(StrEnum):
+    """Kind of file an STA run produces."""
+
+    LOG = "LOG"
+    REPORT = "REPORT"
+    SCRIPT = "SCRIPT"
+
+
 @dataclass(frozen=True)
 class StaRun:
     """A static timing run against one accepted DFT_RESULT deliverable."""
@@ -29,6 +37,9 @@ class StaRun:
     metrics: dict | None
     error_message: str | None
     version: int
+    bundle_key: str | None
+    bundle_sha256: str | None
+    bundle_size_bytes: int | None
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
@@ -37,3 +48,23 @@ class StaRun:
     def can_cancel(self) -> bool:
         """Only a queued run can be cancelled; terminal states are immutable."""
         return self.status is RunStatus.QUEUED
+
+    @property
+    def can_prepare(self) -> bool:
+        """Only a queued run can take on a deliverable bundle."""
+        return self.status is RunStatus.QUEUED
+
+
+@dataclass(frozen=True)
+class StaRunArtifact:
+    """A file an STA run uploaded."""
+
+    id: UUID
+    run_id: UUID
+    kind: ArtifactKind
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    object_key: str
+    created_at: datetime

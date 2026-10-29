@@ -58,6 +58,9 @@ used by the API or web builds.
   The SkyWater PDK is licensed Apache-2.0; the file is redistributed here from
   the OpenROAD flow-scripts mirror.
 
+The image also installs Yosys so the STA worker can convert the synthesis JSON
+netlist into a gate-level Verilog netlist for OpenSTA.
+
 Rebuild and smoke-test the toolchain with:
 
 ```bash
@@ -66,6 +69,12 @@ make sta-smoke   # runs sta-smoke-test: a tiny Sky130 netlist and timing report
 ```
 
 The image compiles OpenSTA from source, so a clean build takes several minutes.
+The STA worker runs from the same image and is kept behind the `signoff`
+Compose profile:
+
+```bash
+docker compose --profile signoff up -d sta-worker
+```
 
 ## Developer commands
 

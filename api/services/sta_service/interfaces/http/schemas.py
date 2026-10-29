@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from services.sta_service.domains.entities import RunStatus
+from services.sta_service.domains.entities import ArtifactKind, RunStatus
 
 Corner = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)
@@ -38,6 +38,30 @@ class StaRunResponse(BaseModel):
     metrics: dict | None = Field(default=None)
     error_message: str | None
     version: int
+    bundle_key: str | None
+    bundle_sha256: str | None
+    bundle_size_bytes: int | None
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
+
+
+class StaPrepareRequest(BaseModel):
+    """The accepted DFT deliverable envelope the run analyzes."""
+
+    deliverable: dict
+
+
+class StaArtifactResponse(BaseModel):
+    """Public representation of an artifact an STA run produced."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    run_id: UUID
+    kind: ArtifactKind
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    created_at: datetime
