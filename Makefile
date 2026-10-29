@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: install up down run worker worker-dv worker-synthesis worker-sta sta-image sta-smoke migrate-up migration-create test lint logs status
+.PHONY: install up down run worker worker-dv worker-synthesis worker-sta sta-image sta-smoke pnr-image pnr-smoke migrate-up migration-create test lint logs status
 
 install:
 	cd api && uv sync
@@ -35,6 +35,12 @@ sta-image:
 
 sta-smoke:
 	docker run --rm asic-sta sta-smoke-test
+
+pnr-image:
+	docker build -t asic-pnr -f api/Dockerfile.pnr api
+
+pnr-smoke:
+	docker run --rm asic-pnr pnr-smoke-test
 
 migrate-up:
 	cd api && uv run alembic -c migrations/$(SERVICE)/alembic.ini upgrade head
