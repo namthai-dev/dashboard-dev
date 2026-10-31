@@ -15,6 +15,10 @@ export function createSynthesisRun(
   });
 }
 
+export function listSynthesisRuns(projectId: string): Promise<SynthesisRun[]> {
+  return request<SynthesisRun[]>(`/synthesis/runs?project_id=${projectId}`);
+}
+
 export function getSynthesisRun(runId: string): Promise<SynthesisRun> {
   return request<SynthesisRun>(`/synthesis/runs/${runId}`);
 }

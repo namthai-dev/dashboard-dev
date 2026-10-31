@@ -13,6 +13,10 @@ export function createDftRun(input: CreateDftRunInput): Promise<DftRun> {
   return request<DftRun>("/dft/runs", { method: "POST", json: input });
 }
 
+export function listDftRuns(projectId: string): Promise<DftRun[]> {
+  return request<DftRun[]>(`/dft/runs?project_id=${projectId}`);
+}
+
 export function getDftRun(runId: string): Promise<DftRun> {
   return request<DftRun>(`/dft/runs/${runId}`);
 }
