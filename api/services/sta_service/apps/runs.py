@@ -13,8 +13,6 @@ async def create_run(
     project_id: UUID,
     handoff_id: UUID,
     deliverable_id: UUID,
-    netlist_artifact_id: UUID | None,
-    constraints_artifact_id: UUID | None,
     corner: str,
     created_by_user_id: UUID,
 ) -> StaRun:
@@ -24,8 +22,6 @@ async def create_run(
         project_id,
         handoff_id,
         deliverable_id,
-        netlist_artifact_id,
-        constraints_artifact_id,
         corner,
         created_by_user_id,
     )

@@ -45,8 +45,7 @@ class FakeStaRunRepository:
             project_id=project_id or uuid4(),
             handoff_id=uuid4(),
             deliverable_id=uuid4(),
-            netlist_artifact_id=uuid4(),
-            constraints_artifact_id=uuid4(),
+            inputs=None,
             corner="tt_025C_1v80",
             status=status,
             metrics=None,
@@ -68,8 +67,6 @@ class FakeStaRunRepository:
         project_id: UUID,
         handoff_id: UUID,
         deliverable_id: UUID,
-        netlist_artifact_id: UUID,
-        constraints_artifact_id: UUID,
         corner: str,
         created_by_user_id: UUID,
     ) -> StaRun:
@@ -79,8 +76,7 @@ class FakeStaRunRepository:
             project_id=project_id,
             handoff_id=handoff_id,
             deliverable_id=deliverable_id,
-            netlist_artifact_id=netlist_artifact_id,
-            constraints_artifact_id=constraints_artifact_id,
+            inputs=None,
             corner=corner,
             status=RunStatus.QUEUED,
             metrics=None,
@@ -135,6 +131,19 @@ class FakeStaRunRepository:
             bundle_key=bundle_key,
             bundle_sha256=bundle_sha256,
             bundle_size_bytes=bundle_size_bytes,
+            version=run.version + 1,
+            updated_at=self._now(),
+        )
+        self.runs[run_id] = updated
+        return updated
+
+    async def record_inputs(self, run_id: UUID, inputs: dict) -> StaRun | None:
+        run = self.runs.get(run_id)
+        if run is None or run.status is not RunStatus.RUNNING:
+            return None
+        updated = replace(
+            run,
+            inputs=inputs,
             version=run.version + 1,
             updated_at=self._now(),
         )

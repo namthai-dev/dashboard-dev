@@ -624,13 +624,26 @@ export interface Waveform {
 export type StaRunStatus = JobStatus;
 export type StaArtifactKind = "LOG" | "REPORT" | "SCRIPT";
 
+export interface StageInputFile {
+  path: string;
+  sha256: string;
+}
+
+export interface StaRunInputs {
+  netlist: StageInputFile;
+  constraints: StageInputFile;
+}
+
+export interface PnrRunInputs extends StaRunInputs {
+  top_module: string;
+}
+
 export interface StaRun {
   id: string;
   project_id: string;
   handoff_id: string;
   deliverable_id: string;
-  netlist_artifact_id: string | null;
-  constraints_artifact_id: string | null;
+  inputs: StaRunInputs | null;
   corner: string;
   status: StaRunStatus;
   metrics: StaMetrics | null;
@@ -660,8 +673,6 @@ export interface CreateStaRunInput {
   handoff_id: string;
   deliverable_id: string;
   corner: string;
-  netlist_artifact_id?: string | null;
-  constraints_artifact_id?: string | null;
 }
 
 export type PnrRunStatus = JobStatus;
@@ -678,6 +689,7 @@ export interface PnrRun {
   project_id: string;
   handoff_id: string;
   deliverable_id: string;
+  inputs: PnrRunInputs | null;
   status: PnrRunStatus;
   metrics: PnrMetrics | null;
   error_message: string | null;

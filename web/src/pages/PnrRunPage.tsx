@@ -272,6 +272,47 @@ export function PnrRunPage() {
         </dl>
       </section>
 
+      <section className="panel" aria-labelledby="pnr-inputs-title">
+        <h2 className="panel__title" id="pnr-inputs-title">
+          Inputs
+        </h2>
+        {run.inputs ? (
+          <dl className="meta-list">
+            <div className="meta-list__item">
+              <dt>Netlist</dt>
+              <dd className="meta-list__mono">{run.inputs.netlist.path}</dd>
+            </div>
+            <div className="meta-list__item">
+              <dt>Netlist SHA-256</dt>
+              <dd className="meta-list__hash">
+                {run.inputs.netlist.sha256}
+              </dd>
+            </div>
+            <div className="meta-list__item">
+              <dt>Constraints</dt>
+              <dd className="meta-list__mono">
+                {run.inputs.constraints.path}
+              </dd>
+            </div>
+            <div className="meta-list__item">
+              <dt>Constraints SHA-256</dt>
+              <dd className="meta-list__hash">
+                {run.inputs.constraints.sha256}
+              </dd>
+            </div>
+            <div className="meta-list__item">
+              <dt>Top module</dt>
+              <dd className="meta-list__mono">{run.inputs.top_module}</dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="panel__note">
+            Inputs are recorded when the worker resolves the deliverable
+            bundle.
+          </p>
+        )}
+      </section>
+
       <section className="panel" aria-labelledby="pnr-metrics-title">
         <h2 className="panel__title" id="pnr-metrics-title">
           Physical results

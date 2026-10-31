@@ -135,6 +135,17 @@ async def test_successful_run_records_metrics_and_artifacts(
         "tns": -0.12,
         "clock_period": 10.0,
     }
+    assert finished.inputs == {
+        "netlist": {
+            "path": "synthesis/netlist.json",
+            "sha256": hashlib.sha256(b'{"modules": {}}').hexdigest(),
+        },
+        "constraints": {
+            "path": "src/constraints.sdc",
+            "sha256": hashlib.sha256(SDC.encode()).hexdigest(),
+        },
+        "top_module": "counter",
+    }
     assert tools.converts == ["synthesis/netlist.json"]
     assert tools.flows == [(flow_script, {"PDK_ROOT": pdk})]
 
@@ -173,7 +184,13 @@ async def test_verilog_netlist_skips_conversion(
     )
 
     assert tools.converts == []
-    assert repository.runs[run.id].status is RunStatus.SUCCEEDED
+    finished = repository.runs[run.id]
+    assert finished.status is RunStatus.SUCCEEDED
+    assert finished.inputs["netlist"] == {
+        "path": "netlist.v",
+        "sha256": hashlib.sha256(b"module counter(); endmodule\n").hexdigest(),
+    }
+    assert finished.inputs["top_module"] == "counter"
 
 
 @pytest.mark.anyio

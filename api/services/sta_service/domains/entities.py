@@ -30,8 +30,7 @@ class StaRun:
     project_id: UUID
     handoff_id: UUID
     deliverable_id: UUID
-    netlist_artifact_id: UUID | None
-    constraints_artifact_id: UUID | None
+    inputs: dict | None
     corner: str
     status: RunStatus
     metrics: dict | None

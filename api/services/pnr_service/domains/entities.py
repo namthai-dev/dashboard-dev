@@ -22,6 +22,7 @@ class PnrRun:
     project_id: UUID
     handoff_id: UUID
     deliverable_id: UUID
+    inputs: dict | None
     status: RunStatus
     metrics: dict | None
     error_message: str | None

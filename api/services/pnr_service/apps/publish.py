@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from uuid import UUID, uuid4
 
+import yaml
 from starlette.concurrency import run_in_threadpool
 
 from services.pnr_service.apps.bundle import (
@@ -86,6 +87,48 @@ def _artifact_path(artifact: PnrRunArtifact) -> str:
     return f"artifacts/PNR/{artifact.id}/{filename}"
 
 
+def _verify_inputs(run: PnrRun, workdir: Path, paths: list[str]) -> None:
+    """Prove the bundle still contains the inputs the run recorded consuming."""
+    recorded = run.inputs
+    if not isinstance(recorded, dict):
+        raise BundleIntegrityError("Run has no recorded inputs")
+    for kind in ("netlist", "constraints"):
+        entry = recorded.get(kind)
+        if not isinstance(entry, dict):
+            raise BundleIntegrityError(f"Run has no recorded {kind}")
+        path = entry.get("path")
+        sha256 = entry.get("sha256")
+        if not isinstance(path, str) or not isinstance(sha256, str):
+            raise BundleIntegrityError(f"Run's recorded {kind} is invalid")
+        if path not in paths:
+            raise BundleIntegrityError(
+                f"Upstream bundle has no {kind} at {path}"
+            )
+        digest = hashlib.sha256((workdir / path).read_bytes()).hexdigest()
+        if digest != sha256:
+            raise BundleIntegrityError(
+                f"Upstream {kind} does not match its recorded SHA-256"
+            )
+
+    top = recorded.get("top_module")
+    if not isinstance(top, str) or not top:
+        raise BundleIntegrityError("Run has no recorded top module")
+    if "project.yaml" not in paths:
+        raise BundleIntegrityError("Upstream bundle has no project.yaml")
+    try:
+        manifest = yaml.safe_load(
+            (workdir / "project.yaml").read_text(
+                encoding="utf-8", errors="replace"
+            )
+        )
+    except yaml.YAMLError as error:
+        raise BundleIntegrityError("Upstream project.yaml is invalid") from error
+    if not isinstance(manifest, dict) or manifest.get("top_module") != top:
+        raise BundleIntegrityError(
+            "Recorded top module does not match the upstream manifest"
+        )
+
+
 def _kept_upstream(paths: list[str]) -> list[str]:
     return [
         path
@@ -159,6 +202,7 @@ async def _upstream_files(
     paths = await run_in_threadpool(
         extract_bundle, data, workdir, max_uncompressed_bytes
     )
+    _verify_inputs(run, workdir, paths)
     kept = _kept_upstream(paths)
     if not kept:
         raise BundleIntegrityError("Upstream bundle contains no sources")
@@ -230,6 +274,7 @@ async def publish_run(
             "upstream_deliverable_id": str(run.deliverable_id),
             "bundle_sha256": run.bundle_sha256,
         },
+        "inputs": run.inputs,
         "metrics": run.metrics,
         "artifacts": artifact_entries,
     }

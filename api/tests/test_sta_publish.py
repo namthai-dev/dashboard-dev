@@ -22,13 +22,28 @@ from tests.conftest import auth_headers
 from tests.sta_fakes import FakeStaRunRepository, FakeStaStorage
 
 BUNDLE_KEY = "deliverables/dft/bundle.zip"
+SDC = b"create_clock -name clk -period 10 [get_ports clk]\n"
 UPSTREAM = {
     "project.yaml": b"name: counter\n",
     "src/rtl/counter.v": b"module counter; endmodule\n",
+    "src/constraints.sdc": SDC,
     "synthesis/netlist.json": b'{"modules": {}}',
     "deliverable.json": b"{}",
     "SHA256SUMS": b"",
 }
+
+
+def recorded_inputs() -> dict:
+    return {
+        "netlist": {
+            "path": "synthesis/netlist.json",
+            "sha256": hashlib.sha256(UPSTREAM["synthesis/netlist.json"]).hexdigest(),
+        },
+        "constraints": {
+            "path": "src/constraints.sdc",
+            "sha256": hashlib.sha256(SDC).hexdigest(),
+        },
+    }
 METRICS = {
     "wns": -0.52,
     "tns": -0.52,
@@ -51,6 +66,7 @@ def seed_publishable(repository: FakeStaRunRepository, storage: FakeStaStorage):
     run = repository.seed_run(status=RunStatus.SUCCEEDED)
     run = replace(
         run,
+        inputs=recorded_inputs(),
         metrics=METRICS,
         bundle_key=BUNDLE_KEY,
         bundle_sha256=hashlib.sha256(data).hexdigest(),
@@ -117,6 +133,7 @@ def test_publish_records_sta_result(client, repository, storage) -> None:
     assert envelope["produced_by_stage"] == "STA"
     assert envelope["produced_by_service"] == "sta_service"
     assert envelope["evidence"]["metrics"] == METRICS
+    assert envelope["evidence"]["inputs"] == recorded_inputs()
     assert envelope["evidence"]["run"]["corner"] == "tt_025C_1v80"
     assert len(envelope["evidence"]["artifacts"]) == 3
 
@@ -200,3 +217,27 @@ def test_list_artifacts_returns_rows(client, repository, storage) -> None:
         "REPORT",
         "SCRIPT",
     }
+
+
+def test_publish_rejects_a_tampered_input_hash(
+    client, repository, storage
+) -> None:
+    run = seed_publishable(repository, storage)
+    inputs = recorded_inputs()
+    inputs["netlist"] = {**inputs["netlist"], "sha256": "0" * 64}
+    repository.runs[run.id] = replace(run, inputs=inputs)
+
+    body = publish(client, run.id, expected=409)
+
+    assert "recorded SHA-256" in body["detail"]
+
+
+def test_publish_rejects_a_run_without_recorded_inputs(
+    client, repository, storage
+) -> None:
+    run = seed_publishable(repository, storage)
+    repository.runs[run.id] = replace(run, inputs=None)
+
+    body = publish(client, run.id, expected=409)
+
+    assert "no recorded inputs" in body["detail"]

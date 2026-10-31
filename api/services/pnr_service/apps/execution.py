@@ -101,6 +101,33 @@ def _find_sdc(paths: list[str]) -> str | None:
     return next((path for path in sorted(paths) if path.endswith(".sdc")), None)
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def resolved_inputs(workdir: Path, netlist: str, sdc: str, top: str) -> dict:
+    """Describe the upstream netlist, constraints, and top module a PnR run consumed.
+
+    Paths are relative to the verified deliverable bundle; the SHA-256 pins the
+    exact bytes the worker extracted, so publish can re-verify them.
+    """
+    return {
+        "netlist": {
+            "path": netlist,
+            "sha256": _sha256_file(workdir / netlist),
+        },
+        "constraints": {
+            "path": sdc,
+            "sha256": _sha256_file(workdir / sdc),
+        },
+        "top_module": top,
+    }
+
+
 def _top_module(paths: list[str], workdir: Path) -> str | None:
     if "project.yaml" not in paths:
         return None
@@ -274,6 +301,10 @@ async def run_pnr_job(
                 "Deliverable bundle does not declare a top module",
             )
             return
+
+        await repository.record_inputs(
+            run_id, resolved_inputs(workdir, netlist, sdc, top)
+        )
 
         (workdir / "build").mkdir(parents=True, exist_ok=True)
         if netlist != _BUILD_NETLIST:

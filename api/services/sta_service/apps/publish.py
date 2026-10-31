@@ -86,6 +86,30 @@ def _artifact_path(artifact: StaRunArtifact) -> str:
     return f"artifacts/STA/{artifact.id}/{filename}"
 
 
+def _verify_inputs(run: StaRun, workdir: Path, paths: list[str]) -> None:
+    """Prove the bundle still contains the inputs the run recorded consuming."""
+    recorded = run.inputs
+    if not isinstance(recorded, dict):
+        raise BundleIntegrityError("Run has no recorded inputs")
+    for kind in ("netlist", "constraints"):
+        entry = recorded.get(kind)
+        if not isinstance(entry, dict):
+            raise BundleIntegrityError(f"Run has no recorded {kind}")
+        path = entry.get("path")
+        sha256 = entry.get("sha256")
+        if not isinstance(path, str) or not isinstance(sha256, str):
+            raise BundleIntegrityError(f"Run's recorded {kind} is invalid")
+        if path not in paths:
+            raise BundleIntegrityError(
+                f"Upstream bundle has no {kind} at {path}"
+            )
+        digest = hashlib.sha256((workdir / path).read_bytes()).hexdigest()
+        if digest != sha256:
+            raise BundleIntegrityError(
+                f"Upstream {kind} does not match its recorded SHA-256"
+            )
+
+
 def _kept_upstream(paths: list[str]) -> list[str]:
     return [
         path
@@ -159,6 +183,7 @@ async def _upstream_files(
     paths = await run_in_threadpool(
         extract_bundle, data, workdir, max_uncompressed_bytes
     )
+    _verify_inputs(run, workdir, paths)
     kept = _kept_upstream(paths)
     if not kept:
         raise BundleIntegrityError("Upstream bundle contains no sources")
@@ -231,6 +256,7 @@ async def publish_run(
             "corner": run.corner,
             "bundle_sha256": run.bundle_sha256,
         },
+        "inputs": run.inputs,
         "metrics": run.metrics,
         "artifacts": artifact_entries,
     }

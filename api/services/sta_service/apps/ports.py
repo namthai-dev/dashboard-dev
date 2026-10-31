@@ -54,8 +54,6 @@ class StaRunRepository(Protocol):
         project_id: UUID,
         handoff_id: UUID,
         deliverable_id: UUID,
-        netlist_artifact_id: UUID | None,
-        constraints_artifact_id: UUID | None,
         corner: str,
         created_by_user_id: UUID,
     ) -> StaRun: ...
@@ -73,6 +71,8 @@ class StaRunRepository(Protocol):
         bundle_sha256: str,
         bundle_size_bytes: int,
     ) -> StaRun | None: ...
+
+    async def record_inputs(self, run_id: UUID, inputs: dict) -> StaRun | None: ...
 
     async def claim_run(self, run_id: UUID) -> StaRun | None: ...
 

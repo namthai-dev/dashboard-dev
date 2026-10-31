@@ -23,6 +23,7 @@ class PnrRunResponse(BaseModel):
     project_id: UUID
     handoff_id: UUID
     deliverable_id: UUID
+    inputs: dict | None = None
     status: RunStatus
     metrics: dict | None = Field(default=None)
     error_message: str | None

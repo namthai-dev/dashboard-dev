@@ -118,8 +118,6 @@ async def create_run(
         payload.project_id,
         payload.handoff_id,
         payload.deliverable_id,
-        payload.netlist_artifact_id,
-        payload.constraints_artifact_id,
         payload.corner,
         current_user_id,
     )

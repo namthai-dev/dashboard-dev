@@ -636,3 +636,45 @@ Consequences:
   reloads the flow so the panel reflects the completed stage.
 - An approval is recorded once per project; repeated calls leave the first row
   unchanged.
+
+## 18. Decision: stage runs record the inputs they actually consumed
+
+**Decision:** Every STA and PnR run records the exact upstream files its worker
+resolved on the run row (`sta.runs.inputs`, `pnr.runs.inputs`, both JSONB):
+
+```json
+{
+  "netlist":     { "path": "synthesis/netlist.json", "sha256": "<64 hex>" },
+  "constraints": { "path": "src/constraints.sdc",    "sha256": "<64 hex>" },
+  "top_module":  "counter"
+}
+```
+
+`top_module` is present for PnR only. Paths are relative to the verified deliverable
+bundle, and each SHA-256 is computed from the extracted bytes at execution time before
+the worker consumes the file. `sta.runs.netlist_artifact_id` and
+`sta.runs.constraints_artifact_id` — nullable opaque references that nothing ever
+resolved — are dropped by migration `0004_sta_resolved_inputs`.
+
+Publishing re-extracts the upstream bundle, verifies the bundle SHA-256 as before, then
+requires every recorded input to exist at its recorded path with its recorded digest.
+PnR additionally re-reads `project.yaml` and requires its `top_module` to match. A
+mismatch is a `409`. The verified inputs are copied into `evidence.inputs` of the
+published envelope.
+
+Rationale:
+
+- The bundle, not an artifact id owned by another service, is the unit a consumer can
+  verify. Recording bundle-relative paths plus digests makes the claim checkable
+  without a cross-service call.
+- Dropping the unused id columns removes a reference that looked authoritative but was
+  never populated or resolved.
+- Failing publish on a mismatch prevents a release from claiming inputs the immutable
+  bundle no longer contains.
+
+Consequences:
+
+- A run that fails before resolving a netlist or constraints leaves `inputs` null and
+  cannot be published.
+- The STA and PnR run pages show the netlist and constraints paths and digests, plus
+  the top module for PnR.

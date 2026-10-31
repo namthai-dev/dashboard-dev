@@ -25,8 +25,7 @@ def _to_domain(model: StaRunModel) -> StaRun:
         project_id=model.project_id,
         handoff_id=model.handoff_id,
         deliverable_id=model.deliverable_id,
-        netlist_artifact_id=model.netlist_artifact_id,
-        constraints_artifact_id=model.constraints_artifact_id,
+        inputs=model.inputs,
         corner=model.corner,
         status=RunStatus(model.status),
         metrics=model.metrics,
@@ -80,8 +79,6 @@ class SqlAlchemyStaRunRepository:
         project_id: UUID,
         handoff_id: UUID,
         deliverable_id: UUID,
-        netlist_artifact_id: UUID | None,
-        constraints_artifact_id: UUID | None,
         corner: str,
         created_by_user_id: UUID,
     ) -> StaRun:
@@ -90,8 +87,6 @@ class SqlAlchemyStaRunRepository:
             project_id=project_id,
             handoff_id=handoff_id,
             deliverable_id=deliverable_id,
-            netlist_artifact_id=netlist_artifact_id,
-            constraints_artifact_id=constraints_artifact_id,
             corner=corner,
             status=RunStatus.QUEUED.value,
             created_by_user_id=created_by_user_id,
@@ -153,6 +148,24 @@ class SqlAlchemyStaRunRepository:
                 bundle_size_bytes=bundle_size_bytes,
                 version=StaRunModel.version + 1,
             )
+            .returning(StaRunModel)
+            .execution_options(synchronize_session=False)
+        )
+        model = result.scalar_one_or_none()
+        if model is None:
+            await self._session.rollback()
+            return None
+        await self._session.commit()
+        return _to_domain(model)
+
+    async def record_inputs(self, run_id: UUID, inputs: dict) -> StaRun | None:
+        result = await self._session.execute(
+            update(StaRunModel)
+            .where(
+                StaRunModel.id == run_id,
+                StaRunModel.status == RunStatus.RUNNING.value,
+            )
+            .values(inputs=inputs, version=StaRunModel.version + 1)
             .returning(StaRunModel)
             .execution_options(synchronize_session=False)
         )

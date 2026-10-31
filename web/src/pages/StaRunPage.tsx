@@ -267,6 +267,43 @@ export function StaRunPage() {
         </dl>
       </section>
 
+      <section className="panel" aria-labelledby="sta-inputs-title">
+        <h2 className="panel__title" id="sta-inputs-title">
+          Inputs
+        </h2>
+        {run.inputs ? (
+          <dl className="meta-list">
+            <div className="meta-list__item">
+              <dt>Netlist</dt>
+              <dd className="meta-list__mono">{run.inputs.netlist.path}</dd>
+            </div>
+            <div className="meta-list__item">
+              <dt>Netlist SHA-256</dt>
+              <dd className="meta-list__hash">
+                {run.inputs.netlist.sha256}
+              </dd>
+            </div>
+            <div className="meta-list__item">
+              <dt>Constraints</dt>
+              <dd className="meta-list__mono">
+                {run.inputs.constraints.path}
+              </dd>
+            </div>
+            <div className="meta-list__item">
+              <dt>Constraints SHA-256</dt>
+              <dd className="meta-list__hash">
+                {run.inputs.constraints.sha256}
+              </dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="panel__note">
+            Inputs are recorded when the worker resolves the deliverable
+            bundle.
+          </p>
+        )}
+      </section>
+
       <section className="panel" aria-labelledby="sta-timing-title">
         <h2 className="panel__title" id="sta-timing-title">
           Timing
