@@ -1,35 +1,33 @@
 # PnR-stage toolchain: OpenROAD and the Sky130 PDK.
 #
-# Pinned artifacts (do not replace with `latest`):
+# Pinned artifact (do not replace with `latest`):
 #   OpenROAD-flow-scripts image 26Q4-236-g7bf5a814e
 #     openroad/orfs@sha256:40bd366f13b01cfbcf1963668a3005be9e7c95e3d4f27bca338c64e74d0eaa9c
-#   open-pdks commit f55b79336b96b4d0a90abec0bdebdee4f4c34ab3
 #
-# The image is large (several GB) and built only for the PnR worker. It is
-# never used by the API or web images.
-FROM openroad/orfs:26Q4-236-g7bf5a814e@sha256:40bd366f13b01cfbcf1963668a3005be9e7c95e3d4f27bca338c64e74d0eaa9c
-
-ARG OPEN_PDKS_COMMIT=f55b79336b96b4d0a90abec0bdebdee4f4c34ab3
+# The ORFS image is published for linux/amd64 only and already contains the
+# OpenROAD and Yosys builds plus the Sky130 HD LEF, GDS, and Liberty files. The
+# image is large (several GB) and built only for the PnR worker.
+FROM --platform=linux/amd64 openroad/orfs:26Q4-236-g7bf5a814e@sha256:40bd366f13b01cfbcf1963668a3005be9e7c95e3d4f27bca338c64e74d0eaa9c
 
 USER root
 ENV PDK_ROOT=/opt/pdk
+ENV ORFS_HOME=/OpenROAD-flow-scripts
+ENV PATH=/OpenROAD-flow-scripts/tools/install/OpenROAD/bin:/OpenROAD-flow-scripts/tools/install/yosys/bin:$PATH
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        ca-certificates \
-        git \
-        make \
-        python3 \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN git clone --recursive https://github.com/fossi-foundation/open-pdks /opt/open-pdks \
-    && cd /opt/open-pdks \
-    && git checkout "${OPEN_PDKS_COMMIT}" \
-    && git submodule update --init --recursive \
-    && ./configure --prefix="${PDK_ROOT}" --enable-sky130-pdk \
-    && make -j"$(nproc)" \
-    && make install \
-    && rm -rf /opt/open-pdks
+# Expose the base image's Sky130 files under the layout the worker and fixed
+# flow expect. Rebuilding open-pdks here would duplicate the same data.
+RUN set -eu; \
+    cells=/opt/pdk/sky130A/libs.ref/sky130_fd_sc_hd; \
+    platform=/OpenROAD-flow-scripts/flow/platforms/sky130hd; \
+    mkdir -p "$cells/techlef" "$cells/lef" "$cells/gds" "$cells/lib"; \
+    ln -s "$platform/lef/sky130_fd_sc_hd.tlef" \
+        "$cells/techlef/sky130_fd_sc_hd__nom.tlef"; \
+    ln -s "$platform/lef/sky130_fd_sc_hd_merged.lef" \
+        "$cells/lef/sky130_fd_sc_hd.lef"; \
+    ln -s "$platform/gds/sky130_fd_sc_hd.gds" \
+        "$cells/gds/sky130_fd_sc_hd.gds"; \
+    ln -s "$platform/lib/sky130_fd_sc_hd__tt_025C_1v80.lib" \
+        "$cells/lib/sky130_fd_sc_hd__tt_025C_1v80.lib"
 
 COPY scripts/pnr_flow.tcl /usr/local/share/pnr/flow.tcl
 COPY scripts/pnr_smoke_test.sh /usr/local/bin/pnr-smoke-test

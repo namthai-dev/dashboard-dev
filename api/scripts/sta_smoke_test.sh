@@ -26,6 +26,9 @@ read_liberty $LIBERTY
 read_verilog $WORKDIR/netlist.v
 link_design smoke
 create_clock -name clk -period 10 [get_ports clk]
+# Without an input delay the path from input port a is unconstrained and
+# OpenSTA has no timed path to report.
+set_input_delay -clock clk 0 [get_ports a]
 report_checks -path_delay max
 EOF
 

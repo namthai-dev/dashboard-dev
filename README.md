@@ -68,9 +68,9 @@ make sta-image   # docker build -t asic-sta -f api/Dockerfile.sta api
 make sta-smoke   # runs sta-smoke-test: a tiny Sky130 netlist and timing report
 ```
 
-The image compiles OpenSTA from source, so a clean build takes several minutes.
-The STA worker runs from the same image and is kept behind the `signoff`
-Compose profile:
+The image compiles OpenSTA from source. A clean build (`--no-cache`) took about
+1 minute on an arm64 Mac and produces an 892 MB image. The STA worker runs from
+the same image and is kept behind the `signoff` Compose profile:
 
 ```bash
 docker compose --profile signoff up -d sta-worker
@@ -79,17 +79,24 @@ docker compose --profile signoff up -d sta-worker
 ### PnR toolchain image
 
 `api/Dockerfile.pnr` builds the OpenROAD image used only by the PnR worker.
-It is large (expect several GB and a long first build) and is not part of the
-API or web builds.
+It is large (the base image alone is several GB) and is not part of the API or
+web builds.
 
 - Base image `openroad/orfs:26Q4-236-g7bf5a814e`, pinned by digest
   `sha256:40bd366f13b01cfbcf1963668a3005be9e7c95e3d4f27bca338c64e74d0eaa9c`.
-- Sky130 PDK built from `open-pdks` commit
-  `f55b79336b96b4d0a90abec0bdebdee4f4c34ab3` into `/opt/pdk` (`sky130A`).
-  The PDK is SkyWater's, licensed Apache-2.0.
+  The base already contains the OpenROAD and Yosys builds plus the Sky130 HD
+  LEF, GDS, and Liberty files. The image exposes those files under
+  `/opt/pdk/sky130A/...` instead of rebuilding `open-pdks`, which would
+  duplicate the same data. The PDK is SkyWater's, licensed Apache-2.0.
+- The ORFS base is published for `linux/amd64` only, so
+  `FROM --platform=linux/amd64` is pinned. On an arm64 host the build and smoke
+  test run under emulation.
 - The only flow the worker can run is the fixed
-  `api/scripts/pnr_flow.tcl` (floorplan, placement, CTS, routing, DEF/GDS
-  output). Users cannot supply arbitrary Tcl.
+  `api/scripts/pnr_flow.tcl` (floorplan, placement, CTS, routing, DEF output,
+  and GDS merged through KLayout). Users cannot supply arbitrary Tcl. The
+  pinned OpenROAD build has no GDS writer, so the flow merges the routed DEF
+  with the standard-cell GDS using the base image's KLayout recipe
+  (`generate_klayout_tech.py` and `def2stream.py`), as ORFS does.
 
 ```bash
 make pnr-image   # docker build -t asic-pnr -f api/Dockerfile.pnr api
@@ -97,9 +104,9 @@ make pnr-smoke   # synthesizes a tiny design and requires DEF and GDS output
 docker compose --profile signoff up -d pnr-worker
 ```
 
-If building the image locally is too costly, use the pinned upstream
-`openroad/orfs` image plus a prebuilt PDK at `/opt/pdk`; the worker only needs
-`openroad`, `yosys`, and `sky130A`.
+The built image is about 6.1 GB, almost entirely the pinned base. A clean build
+takes about 30 seconds once the base image is present; the first pull downloads
+roughly 6.1 GB.
 
 ## Developer commands
 

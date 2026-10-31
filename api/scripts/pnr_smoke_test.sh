@@ -7,6 +7,10 @@ WORKDIR="$(mktemp -d)"
 trap 'rm -rf "$WORKDIR"' EXIT
 
 export PDK_ROOT="${PDK_ROOT:-/opt/pdk}"
+# The amd64 ORFS build runs under emulation on arm64 hosts, where LLVM libomp's
+# CPU-affinity detection asserts.
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
+export KMP_AFFINITY=disabled
 LIBERTY="$PDK_ROOT/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib"
 if [ ! -f "$LIBERTY" ]; then
     echo "missing Liberty file: $LIBERTY" >&2
@@ -16,18 +20,21 @@ fi
 mkdir -p "$WORKDIR/build"
 
 cat > "$WORKDIR/design.v" <<'EOF'
-module smoke(input clk, input a, output y);
-  wire n;
-  sky130_fd_sc_hd__inv_1 u1 (.A(a), .Y(n), .VGND(1'b0), .VPWR(1'b1), .VPB(1'b1), .VNB(1'b0));
-  sky130_fd_sc_hd__inv_1 u2 (.A(n), .Y(y), .VGND(1'b0), .VPWR(1'b1), .VPB(1'b1), .VNB(1'b0));
-  sky130_fd_sc_hd__dfxtp_1 ff (.CLK(clk), .D(y), .Q(), .VGND(1'b0), .VPWR(1'b1), .VPB(1'b1), .VNB(1'b0));
+module smoke(input clk, input a, output reg y);
+  reg n;
+  always @(*) n = ~a;
+  always @(posedge clk) y <= ~n;
 endmodule
 EOF
 
 printf 'smoke\n' > "$WORKDIR/build/top.txt"
 printf 'create_clock -name clk -period 10 [get_ports clk]\n' > "$WORKDIR/build/constraints.sdc"
 
-yosys -p "read_verilog -sv $WORKDIR/design.v; synth -top smoke; write_verilog -noattr $WORKDIR/build/netlist.v"
+# Map flip-flops and combinational logic to the Sky130 cells; OpenROAD cannot
+# read Yosys's generic internal cells.
+yosys -p "read_verilog -sv $WORKDIR/design.v; synth -top smoke; \
+dfflibmap -liberty $LIBERTY; abc -liberty $LIBERTY; \
+write_verilog -noattr $WORKDIR/build/netlist.v"
 
 cd "$WORKDIR"
 if ! openroad -exit /usr/local/share/pnr/flow.tcl > "$WORKDIR/build/flow.log" 2>&1; then
