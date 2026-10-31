@@ -7,14 +7,103 @@ import { ProjectFlowPanel } from "./ProjectFlowPanel";
 import { useApiQuery } from "../../hooks/useApiQuery";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { getUsers } from "../../services/users";
-import type { DvRun, Project, Workspace } from "../../types";
+import type {
+  DftRun,
+  DftRunStatus,
+  DvRun,
+  JobStatus,
+  PnrRun,
+  Project,
+  StaRun,
+  SynthesisRun,
+  Workspace,
+} from "../../types";
 
 interface ProjectOverviewProps {
   project: Project;
   workspaces: Workspace[];
   dvRuns: DvRun[];
+  synthesisRuns: SynthesisRun[];
+  dftRuns: DftRun[];
+  staRuns: StaRun[];
+  pnrRuns: PnrRun[];
   moduleCount: number;
   onNewWorkspace: () => void;
+}
+
+interface StageRun {
+  id: string;
+  status: JobStatus | DftRunStatus;
+  created_at: string;
+}
+
+interface StageRunsProps {
+  title: string;
+  id: string;
+  runs: StageRun[];
+  runPathPrefix: string;
+  emptyTitle: string;
+  emptyDescription: string;
+  linkLabel: string;
+}
+
+/**
+ * One stage's run table, mirroring the DV section's loading-free
+ * empty/table behaviour. Runs arrive with the project payload, so there
+ * is no per-section loading state.
+ */
+function StageRuns({
+  title,
+  id,
+  runs,
+  runPathPrefix,
+  emptyTitle,
+  emptyDescription,
+  linkLabel,
+}: StageRunsProps) {
+  return (
+    <section aria-labelledby={`${id}-title`}>
+      <h2 className="section-title" id={`${id}-title`}>
+        {title}
+      </h2>
+      {runs.length === 0 ? (
+        <EmptyState title={emptyTitle} description={emptyDescription} />
+      ) : (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Status</th>
+                <th scope="col">Created</th>
+                <th scope="col">
+                  <span className="visually-hidden">Open</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((run) => (
+                <tr key={run.id}>
+                  <td>
+                    <StatusBadge status={run.status} />
+                  </td>
+                  <td>{formatDateTime(run.created_at)}</td>
+                  <td className="table__actions">
+                    <Link
+                      className="table__link"
+                      to={`${runPathPrefix}/${run.id}`}
+                      aria-label={linkLabel}
+                    >
+                      View
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
 }
 
 function lastWorkspaceUpdate(workspaces: Workspace[]): string | null {
@@ -38,6 +127,10 @@ export function ProjectOverview({
   project,
   workspaces,
   dvRuns,
+  synthesisRuns,
+  dftRuns,
+  staRuns,
+  pnrRuns,
   moduleCount,
   onNewWorkspace,
 }: ProjectOverviewProps) {
@@ -160,6 +253,46 @@ export function ProjectOverview({
           </div>
         )}
       </section>
+
+      <StageRuns
+        title="Synthesis runs"
+        id="project-synthesis-runs"
+        runs={synthesisRuns}
+        runPathPrefix="/synthesis/runs"
+        emptyTitle="No synthesis runs yet"
+        emptyDescription="Accept a verification deliverable handoff to start a synthesis run."
+        linkLabel="Open synthesis run"
+      />
+
+      <StageRuns
+        title="DFT runs"
+        id="project-dft-runs"
+        runs={dftRuns}
+        runPathPrefix="/dft/runs"
+        emptyTitle="No DFT runs yet"
+        emptyDescription="Accept a synthesis deliverable handoff to start a DFT run."
+        linkLabel="Open DFT run"
+      />
+
+      <StageRuns
+        title="STA runs"
+        id="project-sta-runs"
+        runs={staRuns}
+        runPathPrefix="/sta/runs"
+        emptyTitle="No STA runs yet"
+        emptyDescription="Accept a DFT deliverable handoff to start a STA run."
+        linkLabel="Open STA run"
+      />
+
+      <StageRuns
+        title="PnR runs"
+        id="project-pnr-runs"
+        runs={pnrRuns}
+        runPathPrefix="/pnr/runs"
+        emptyTitle="No PnR runs yet"
+        emptyDescription="Accept a STA deliverable handoff to start a PnR run."
+        linkLabel="Open PnR run"
+      />
     </>
   );
 }

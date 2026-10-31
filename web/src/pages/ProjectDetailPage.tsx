@@ -12,9 +12,13 @@ import { ProjectOverview } from "../components/project/ProjectOverview";
 import { Button } from "../components/ui/button";
 import { useApiQuery } from "../hooks/useApiQuery";
 import { ApiError } from "../services/http";
+import { listDftRuns } from "../services/dft";
 import { listDvRuns } from "../services/dv";
+import { listPnrRuns } from "../services/pnr";
 import { getProject } from "../services/projects";
 import { listModules } from "../services/rtl";
+import { listStaRuns } from "../services/sta";
+import { listSynthesisRuns } from "../services/synthesis";
 import { listWorkspaces } from "../services/workspaces";
 import { useBreadcrumbs } from "../stores/breadcrumbs";
 
@@ -33,6 +37,10 @@ export function ProjectDetailPage() {
         listModules(projectId),
         listWorkspaces(projectId),
         listDvRuns(projectId),
+        listSynthesisRuns(projectId),
+        listDftRuns(projectId),
+        listStaRuns(projectId),
+        listPnrRuns(projectId),
       ]),
     [projectId],
   );
@@ -84,7 +92,16 @@ export function ProjectDetailPage() {
     return null;
   }
 
-  const [projectRecord, modules, workspaces, dvRuns] = data;
+  const [
+    projectRecord,
+    modules,
+    workspaces,
+    dvRuns,
+    synthesisRuns,
+    dftRuns,
+    staRuns,
+    pnrRuns,
+  ] = data;
 
   return (
     <>
@@ -131,6 +148,10 @@ export function ProjectDetailPage() {
           project={projectRecord}
           workspaces={workspaces}
           dvRuns={dvRuns}
+          synthesisRuns={synthesisRuns}
+          dftRuns={dftRuns}
+          staRuns={staRuns}
+          pnrRuns={pnrRuns}
           moduleCount={modules.length}
           onNewWorkspace={() => setCreatingWorkspace(true)}
         />

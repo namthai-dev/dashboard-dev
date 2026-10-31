@@ -10,6 +10,10 @@ export function createStaRun(input: CreateStaRunInput): Promise<StaRun> {
   return request<StaRun>("/sta/runs", { method: "POST", json: input });
 }
 
+export function listStaRuns(projectId: string): Promise<StaRun[]> {
+  return request<StaRun[]>(`/sta/runs?project_id=${projectId}`);
+}
+
 export function getStaRun(runId: string): Promise<StaRun> {
   return request<StaRun>(`/sta/runs/${runId}`);
 }

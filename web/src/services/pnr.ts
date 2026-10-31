@@ -10,6 +10,10 @@ export function createPnrRun(input: CreatePnrRunInput): Promise<PnrRun> {
   return request<PnrRun>("/pnr/runs", { method: "POST", json: input });
 }
 
+export function listPnrRuns(projectId: string): Promise<PnrRun[]> {
+  return request<PnrRun[]>(`/pnr/runs?project_id=${projectId}`);
+}
+
 export function getPnrRun(runId: string): Promise<PnrRun> {
   return request<PnrRun>(`/pnr/runs/${runId}`);
 }
