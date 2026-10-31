@@ -9,7 +9,11 @@ import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { TraceabilityView } from "../components/project/TraceabilityView";
 import { useApiQuery } from "../hooks/useApiQuery";
-import { getFlow, getFlowStatus } from "../services/flow";
+import {
+  getFlow,
+  getFlowStatus,
+  recordSignoffApproval,
+} from "../services/flow";
 import { getHandoff } from "../services/handoffs";
 import { ApiError } from "../services/http";
 import { getProject } from "../services/projects";
@@ -18,6 +22,7 @@ import {
   getSignoff,
   updateSignoffItem,
 } from "../services/signoff";
+import { useAuth } from "../stores/auth";
 import { useBreadcrumbs } from "../stores/breadcrumbs";
 import type {
   FlowStageConfig,
@@ -134,6 +139,7 @@ function ItemRow({
 
 export function SignoffPage() {
   const { projectId = "" } = useParams<{ projectId: string }>();
+  const { user } = useAuth();
 
   const { data, error, loading, reload } = useApiQuery(
     async () => {
@@ -218,6 +224,10 @@ export function SignoffPage() {
       setActionError("No accepted PnR deliverable is available.");
       return;
     }
+    if (!user) {
+      setActionError("You must be signed in to approve tapeout.");
+      return;
+    }
     setActionError(null);
     setApproving(true);
     try {
@@ -227,6 +237,20 @@ export function SignoffPage() {
       );
       setChecklist(updated);
       setApproved(true);
+      try {
+        await recordSignoffApproval(projectId, {
+          project_id: projectId,
+          pnr_handoff_id: acceptedPnr.id,
+          checklist_id: updated.id,
+          approved_by_user_id: user.id,
+          approved_at: updated.updated_at,
+        });
+        reload();
+      } catch (cause) {
+        setActionError(
+          cause instanceof Error ? cause.message : "Flow update failed",
+        );
+      }
     } catch (cause) {
       setActionError(
         cause instanceof Error ? cause.message : "Approval failed",

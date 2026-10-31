@@ -171,3 +171,22 @@ class FlowModel(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class SignoffApprovalModel(Base):
+    __tablename__ = "signoff_approvals"
+    __table_args__ = ({"schema": "workflow"},)
+
+    project_id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True), primary_key=True
+    )
+    pnr_handoff_id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True),
+        ForeignKey("workflow.handoffs.id", ondelete="RESTRICT"),
+    )
+    checklist_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
+    approved_by_user_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

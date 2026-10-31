@@ -16,13 +16,18 @@ from services.workflow_service.apps.errors import (
     InvalidFlow,
     InvalidHandoffGate,
     InvalidHandoffTransition,
+    InvalidSignoffApproval,
     SelfHandoff,
+    SignoffApprovalBlocked,
 )
 from services.workflow_service.apps.flow import (
     get_flow as get_flow_use_case,
 )
 from services.workflow_service.apps.flow import (
     get_flow_status as get_flow_status_use_case,
+)
+from services.workflow_service.apps.flow import (
+    record_signoff_approval as record_signoff_approval_use_case,
 )
 from services.workflow_service.apps.flow import (
     set_flow as set_flow_use_case,
@@ -53,6 +58,7 @@ from services.workflow_service.interfaces.http.dependencies import (
     CurrentUserId,
     FlowRepositoryDep,
     HandoffRepositoryDep,
+    SignoffApprovalRepositoryDep,
 )
 from services.workflow_service.interfaces.http.schemas import (
     FlowResponse,
@@ -65,6 +71,8 @@ from services.workflow_service.interfaces.http.schemas import (
     HandoffEventResponse,
     HandoffRejectRequest,
     HandoffSummaryResponse,
+    SignoffApprovalCreate,
+    SignoffApprovalResponse,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["workflow"])
@@ -108,9 +116,23 @@ _ERRORS: dict[type[Exception], tuple[int, str]] = {
         status.HTTP_409_CONFLICT,
         "Handoff no longer satisfies the project flow",
     ),
+    InvalidSignoffApproval: (
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "Invalid signoff approval envelope",
+    ),
+    SignoffApprovalBlocked: (
+        status.HTTP_409_CONFLICT,
+        "Signoff approval blocked",
+    ),
 }
 
-_DETAILED_ERRORS = (InvalidFlow, InvalidHandoffGate, HandoffGateBlocked)
+_DETAILED_ERRORS = (
+    InvalidFlow,
+    InvalidHandoffGate,
+    HandoffGateBlocked,
+    InvalidSignoffApproval,
+    SignoffApprovalBlocked,
+)
 
 
 @contextmanager
@@ -308,11 +330,12 @@ async def get_project_flow_status(
     project_id: UUID,
     flow_repository: FlowRepositoryDep,
     repository: HandoffRepositoryDep,
+    signoff_repository: SignoffApprovalRepositoryDep,
     current_user_id: CurrentUserId,
 ) -> FlowStatusResponse:
-    """Derive each stage's status from the project's recorded handoffs."""
+    """Derive each stage's status from handoffs and the recorded signoff approval."""
     flow, stages = await get_flow_status_use_case(
-        flow_repository, repository, project_id
+        flow_repository, repository, signoff_repository, project_id
     )
     return FlowStatusResponse(
         project_id=project_id,
@@ -327,3 +350,30 @@ async def get_project_flow_status(
             for state in stages
         ],
     )
+
+
+@router.post(
+    "/projects/{project_id}/flow/signoff-approval",
+    status_code=status.HTTP_201_CREATED,
+    response_model=SignoffApprovalResponse,
+)
+async def record_signoff_approval(
+    project_id: UUID,
+    payload: SignoffApprovalCreate,
+    repository: HandoffRepositoryDep,
+    signoff_repository: SignoffApprovalRepositoryDep,
+    current_user_id: CurrentUserId,
+) -> SignoffApprovalResponse:
+    """Record the tapeout approval that completes the SIGNOFF stage."""
+    with _translate_errors():
+        approval = await record_signoff_approval_use_case(
+            repository,
+            signoff_repository,
+            project_id,
+            payload.project_id,
+            payload.pnr_handoff_id,
+            payload.checklist_id,
+            payload.approved_by_user_id,
+            payload.approved_at,
+        )
+    return SignoffApprovalResponse.model_validate(approval)

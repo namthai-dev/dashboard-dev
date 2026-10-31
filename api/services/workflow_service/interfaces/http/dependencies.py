@@ -6,11 +6,16 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.workflow_service.apps.ports import FlowRepository, HandoffRepository
+from services.workflow_service.apps.ports import (
+    FlowRepository,
+    HandoffRepository,
+    SignoffApprovalRepository,
+)
 from services.workflow_service.infras.database import get_session
 from services.workflow_service.infras.repository import (
     SqlAlchemyFlowRepository,
     SqlAlchemyHandoffRepository,
+    SqlAlchemySignoffApprovalRepository,
 )
 from services.workflow_service.settings import AUTH_ALGORITHM, AUTH_SECRET_KEY
 
@@ -35,6 +40,18 @@ def get_flow_repository(session: SessionDep) -> FlowRepository:
 
 
 FlowRepositoryDep = Annotated[FlowRepository, Depends(get_flow_repository)]
+
+
+def get_signoff_approval_repository(
+    session: SessionDep,
+) -> SignoffApprovalRepository:
+    """Build the signoff approval repository for a request."""
+    return SqlAlchemySignoffApprovalRepository(session)
+
+
+SignoffApprovalRepositoryDep = Annotated[
+    SignoffApprovalRepository, Depends(get_signoff_approval_repository)
+]
 
 
 def get_current_user_id(

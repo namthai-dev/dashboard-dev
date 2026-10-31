@@ -739,3 +739,15 @@ export interface UpdateSignoffItemInput {
   evidence?: Record<string, unknown> | null;
   comment?: string | null;
 }
+
+export interface SignoffApprovalInput {
+  project_id: string;
+  pnr_handoff_id: string;
+  checklist_id: string;
+  approved_by_user_id: string;
+  approved_at: string;
+}
+
+export interface SignoffApproval extends SignoffApprovalInput {
+  recorded_at: string;
+}
