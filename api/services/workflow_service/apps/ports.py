@@ -8,6 +8,7 @@ from services.workflow_service.domains.handoff import (
     HandoffStatus,
     TransitionResult,
 )
+from services.workflow_service.domains.signoff import SignoffApproval
 from services.workflow_service.domains.stages import Flow
 
 
@@ -46,3 +47,11 @@ class FlowRepository(Protocol):
     async def get(self, project_id: UUID) -> Flow | None: ...
 
     async def upsert(self, project_id: UUID, stages: list[dict]) -> Flow: ...
+
+
+class SignoffApprovalRepository(Protocol):
+    """Persistence port for a project's tapeout approval."""
+
+    async def get(self, project_id: UUID) -> SignoffApproval | None: ...
+
+    async def save(self, approval: SignoffApproval) -> SignoffApproval: ...

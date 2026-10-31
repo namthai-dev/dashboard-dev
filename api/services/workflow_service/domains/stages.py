@@ -208,8 +208,17 @@ class StageState:
     handoff_id: UUID | None
 
 
-def flow_status(flow: list[FlowStage], handoffs: list) -> list[StageState]:
-    """Derive each stage's status from the handoffs recorded for the project."""
+def flow_status(
+    flow: list[FlowStage],
+    handoffs: list,
+    *,
+    signoff_approved: bool = False,
+) -> list[StageState]:
+    """Derive each stage's status from the handoffs recorded for the project.
+
+    SIGNOFF has no deliverable and no handoff. It succeeds only when an approval
+    has been recorded and its configured dependencies are already accepted.
+    """
     accepted = {
         KIND_STAGES[handoff.deliverable_kind.value]
         for handoff in handoffs
@@ -231,7 +240,10 @@ def flow_status(flow: list[FlowStage], handoffs: list) -> list[StageState]:
             for dependency in item.requires
             if dependency not in accepted
         ]
-        if item.stage in accepted:
+        approved = (
+            item.stage is Stage.SIGNOFF and signoff_approved and not blockers
+        )
+        if item.stage in accepted or approved:
             status = StageStatus.SUCCEEDED
         elif item.stage in active:
             status = StageStatus.IN_PROGRESS

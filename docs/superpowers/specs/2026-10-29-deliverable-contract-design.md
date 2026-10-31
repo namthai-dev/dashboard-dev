@@ -599,3 +599,40 @@ before its upstream can publish.
 - Automated DFT/ATPG, multi-corner STA, and multi-seed regressions.
 - Bundle retention, garbage collection, or re-signing.
 - Retiring `rtl_service`.
+
+## 17. Decision: SIGNOFF completes through an explicit approval signal
+
+**Decision:** `SIGNOFF` is the only stage with no deliverable and no handoff, so it
+cannot be derived from accepted handoffs. After `signoff_service` approves tapeout,
+the signoff page relays a signoff approval envelope to
+`POST /api/v1/projects/{project_id}/flow/signoff-approval`. The envelope carries the
+project id, the accepted `PNR_RESULT` handoff id it covers, the approved checklist
+id, the approving user id, and the approved timestamp. `workflow_service` validates
+the envelope structurally, rejects it unless the named handoff is an accepted
+`PNR_RESULT` for the project, and stores it in its own
+`workflow.signoff_approvals` table. `flow_status` marks `SIGNOFF` `SUCCEEDED` only
+when an approval row exists and the stage's configured dependencies are already
+accepted; otherwise the stage stays `BLOCKED` and its blockers are unchanged. Every
+other stage remains handoff-derived.
+
+Rationale:
+
+- `flow_status` is derived from accepted handoffs, and SIGNOFF has no downstream
+  deliverable to accept. Without a completion signal the dashboard can never show
+  a project as finished, so the flow panel contradicts the signoff page.
+- The approval travels through the browser like every other deliverable envelope.
+  `workflow_service` neither calls `signoff_service` synchronously nor reads its
+  tables, preserving service boundaries and independent deployability.
+- Persisting the approval in `workflow_service` keeps the flow-status read local and
+  idempotent, and records which PnR handoff and checklist the approval covers.
+- Requiring an accepted PnR handoff, and re-checking the stage's blockers before
+  flipping it, prevents an early or replayed approval from outrunning the flow.
+
+Consequences:
+
+- `workflow_service` gains a second write path (`signoff_approvals`) and one more
+  migration; `signoff_approvals` is copied as a whole if the service is extracted.
+- The signoff page records the approval after a successful tapeout approval and
+  reloads the flow so the panel reflects the completed stage.
+- An approval is recorded once per project; repeated calls leave the first row
+  unchanged.

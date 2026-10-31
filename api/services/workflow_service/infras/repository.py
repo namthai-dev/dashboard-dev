@@ -13,6 +13,7 @@ from services.workflow_service.domains.handoff import (
     HandoffStatus,
     TransitionResult,
 )
+from services.workflow_service.domains.signoff import SignoffApproval
 from services.workflow_service.domains.stages import (
     Flow,
     Stage,
@@ -22,6 +23,7 @@ from services.workflow_service.infras.models import (
     FlowModel,
     HandoffEventModel,
     HandoffModel,
+    SignoffApprovalModel,
 )
 
 
@@ -242,3 +244,41 @@ class SqlAlchemyFlowRepository:
         await self._session.commit()
         await self._session.refresh(model)
         return _flow_to_domain(model)
+
+
+def _approval_to_domain(model: SignoffApprovalModel) -> SignoffApproval:
+    return SignoffApproval(
+        project_id=model.project_id,
+        pnr_handoff_id=model.pnr_handoff_id,
+        checklist_id=model.checklist_id,
+        approved_by_user_id=model.approved_by_user_id,
+        approved_at=model.approved_at,
+        recorded_at=model.recorded_at,
+    )
+
+
+class SqlAlchemySignoffApprovalRepository:
+    """PostgreSQL-backed implementation of the signoff approval repository port."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get(self, project_id: UUID) -> SignoffApproval | None:
+        model = await self._session.get(SignoffApprovalModel, project_id)
+        return _approval_to_domain(model) if model is not None else None
+
+    async def save(self, approval: SignoffApproval) -> SignoffApproval:
+        model = await self._session.get(SignoffApprovalModel, approval.project_id)
+        if model is None:
+            model = SignoffApprovalModel(
+                project_id=approval.project_id,
+                pnr_handoff_id=approval.pnr_handoff_id,
+                checklist_id=approval.checklist_id,
+                approved_by_user_id=approval.approved_by_user_id,
+                approved_at=approval.approved_at,
+                recorded_at=approval.recorded_at,
+            )
+            self._session.add(model)
+            await self._session.commit()
+            await self._session.refresh(model)
+        return _approval_to_domain(model)

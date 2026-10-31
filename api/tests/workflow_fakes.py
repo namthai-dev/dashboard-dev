@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
+from services.workflow_service.domains.signoff import SignoffApproval
 from services.workflow_service.domains.stages import Flow, parse_stages
 
 
@@ -25,3 +26,20 @@ class FakeFlowRepository:
         )
         self.flows[project_id] = flow
         return flow
+
+
+class FakeSignoffApprovalRepository:
+    """In-memory signoff approval repository implementing the port."""
+
+    def __init__(self) -> None:
+        self.approvals: dict[UUID, SignoffApproval] = {}
+
+    async def get(self, project_id: UUID) -> SignoffApproval | None:
+        return self.approvals.get(project_id)
+
+    async def save(self, approval: SignoffApproval) -> SignoffApproval:
+        existing = self.approvals.get(approval.project_id)
+        if existing is not None:
+            return existing
+        self.approvals[approval.project_id] = approval
+        return approval

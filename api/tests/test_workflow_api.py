@@ -15,12 +15,18 @@ from services.workflow_service.domains.handoff import (
     HandoffStatus,
     TransitionResult,
 )
+from services.workflow_service.domains.signoff import SignoffApproval
+from services.workflow_service.domains.stages import Stage
 from services.workflow_service.interfaces.http.dependencies import (
     get_flow_repository,
     get_handoff_repository,
+    get_signoff_approval_repository,
 )
 from services.workflow_service.settings import AUTH_ALGORITHM, AUTH_SECRET_KEY
-from tests.workflow_fakes import FakeFlowRepository
+from tests.workflow_fakes import (
+    FakeFlowRepository,
+    FakeSignoffApprovalRepository,
+)
 
 SUBMITTER_ID = UUID("00000000-0000-0000-0000-000000000003")
 RECEIVER_ID = UUID("00000000-0000-0000-0000-000000000004")
@@ -131,9 +137,20 @@ def fake_repository() -> FakeHandoffRepository:
 
 
 @pytest.fixture
-def client(fake_repository: FakeHandoffRepository) -> TestClient:
+def signoff_repository() -> FakeSignoffApprovalRepository:
+    return FakeSignoffApprovalRepository()
+
+
+@pytest.fixture
+def client(
+    fake_repository: FakeHandoffRepository,
+    signoff_repository: FakeSignoffApprovalRepository,
+) -> TestClient:
     app = create_app()
     app.dependency_overrides[get_handoff_repository] = lambda: fake_repository
+    app.dependency_overrides[get_signoff_approval_repository] = (
+        lambda: signoff_repository
+    )
     app.dependency_overrides[get_flow_repository] = FakeFlowRepository
     return TestClient(app)
 
@@ -970,6 +987,217 @@ def test_rejected_handoff_leaves_flow_status_unchanged(client, headers) -> None:
 
     assert stages["RTL"]["status"] == "NOT_STARTED"
     assert stages["DV"]["status"] == "BLOCKED"
+
+
+def test_signoff_is_blocked_without_an_approval(client, headers) -> None:
+    stages = flow_status(client, headers, uuid4())
+
+    assert stages["SIGNOFF"]["status"] == "BLOCKED"
+    assert stages["SIGNOFF"]["blockers"] == ["PNR has no accepted handoff"]
+
+
+def test_signoff_approval_marks_signoff_succeeded(
+    client, headers, fake_repository
+) -> None:
+    project_id = uuid4()
+    pnr = _seed_accepted_pnr(fake_repository, project_id)
+
+    response = client.post(
+        f"/api/v1/projects/{project_id}/flow/signoff-approval",
+        json=signoff_approval_payload(project_id, pnr.id),
+        headers=headers,
+    )
+
+    assert response.status_code == 201, response.text
+    stages = flow_status(client, headers, project_id)
+    assert stages["PNR"]["status"] == "SUCCEEDED"
+    assert stages["SIGNOFF"]["status"] == "SUCCEEDED"
+    assert stages["SIGNOFF"]["blockers"] == []
+
+
+def test_signoff_stays_blocked_when_approval_predates_pnr(
+    client, headers, signoff_repository
+) -> None:
+    project_id = uuid4()
+    now = datetime.now(UTC)
+    signoff_repository.approvals[project_id] = SignoffApproval(
+        project_id=project_id,
+        pnr_handoff_id=uuid4(),
+        checklist_id=uuid4(),
+        approved_by_user_id=SUBMITTER_ID,
+        approved_at=now,
+        recorded_at=now,
+    )
+
+    stages = flow_status(client, headers, project_id)
+
+    assert stages["SIGNOFF"]["status"] == "BLOCKED"
+    assert stages["SIGNOFF"]["blockers"] == ["PNR has no accepted handoff"]
+
+
+def test_signoff_approval_records_the_approval(
+    client, headers, fake_repository, signoff_repository
+) -> None:
+    project_id = uuid4()
+    pnr = _seed_accepted_pnr(fake_repository, project_id)
+    payload = signoff_approval_payload(project_id, pnr.id)
+
+    response = client.post(
+        f"/api/v1/projects/{project_id}/flow/signoff-approval",
+        json=payload,
+        headers=headers,
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["project_id"] == str(project_id)
+    assert body["pnr_handoff_id"] == str(pnr.id)
+    assert body["checklist_id"] == payload["checklist_id"]
+    assert body["approved_by_user_id"] == payload["approved_by_user_id"]
+    assert body["approved_at"].startswith("2026-11-01T12:00:00")
+    assert body["recorded_at"]
+    assert signoff_repository.approvals[project_id].pnr_handoff_id == pnr.id
+
+
+def test_signoff_approval_requires_an_accepted_pnr_handoff(
+    client, headers
+) -> None:
+    project_id = uuid4()
+
+    response = client.post(
+        f"/api/v1/projects/{project_id}/flow/signoff-approval",
+        json=signoff_approval_payload(project_id, uuid4()),
+        headers=headers,
+    )
+
+    assert response.status_code == 409
+    assert "accepted PnR handoff" in response.json()["detail"]
+
+
+def test_signoff_approval_must_cover_the_accepted_pnr_handoff(
+    client, headers, fake_repository
+) -> None:
+    project_id = uuid4()
+    _seed_accepted_pnr(fake_repository, project_id)
+
+    response = client.post(
+        f"/api/v1/projects/{project_id}/flow/signoff-approval",
+        json=signoff_approval_payload(project_id, uuid4()),
+        headers=headers,
+    )
+
+    assert response.status_code == 409
+    assert "not an accepted PnR handoff" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "project_id",
+        "pnr_handoff_id",
+        "checklist_id",
+        "approved_by_user_id",
+        "approved_at",
+    ],
+)
+def test_signoff_approval_requires_every_field(
+    client, headers, fake_repository, field
+) -> None:
+    project_id = uuid4()
+    pnr = _seed_accepted_pnr(fake_repository, project_id)
+    payload = signoff_approval_payload(project_id, pnr.id)
+    del payload[field]
+
+    response = client.post(
+        f"/api/v1/projects/{project_id}/flow/signoff-approval",
+        json=payload,
+        headers=headers,
+    )
+
+    assert response.status_code == 422
+
+
+def test_signoff_approval_rejects_malformed_ids(
+    client, headers, fake_repository
+) -> None:
+    project_id = uuid4()
+    pnr = _seed_accepted_pnr(fake_repository, project_id)
+    payload = signoff_approval_payload(project_id, pnr.id)
+    payload["checklist_id"] = "not-a-uuid"
+
+    response = client.post(
+        f"/api/v1/projects/{project_id}/flow/signoff-approval",
+        json=payload,
+        headers=headers,
+    )
+
+    assert response.status_code == 422
+
+
+def test_signoff_approval_project_must_match_path(
+    client, headers, fake_repository
+) -> None:
+    project_id = uuid4()
+    pnr = _seed_accepted_pnr(fake_repository, project_id)
+    payload = signoff_approval_payload(uuid4(), pnr.id)
+
+    response = client.post(
+        f"/api/v1/projects/{project_id}/flow/signoff-approval",
+        json=payload,
+        headers=headers,
+    )
+
+    assert response.status_code == 422
+    assert "project_id" in response.json()["detail"]
+
+
+def test_signoff_approval_requires_token(client) -> None:
+    project_id = uuid4()
+
+    response = client.post(
+        f"/api/v1/projects/{project_id}/flow/signoff-approval",
+        json=signoff_approval_payload(project_id, uuid4()),
+    )
+
+    assert response.status_code == 401
+
+
+def _seed_accepted_pnr(
+    fake_repository: FakeHandoffRepository, project_id: UUID
+) -> Handoff:
+    now = datetime.now(UTC)
+    handoff = Handoff(
+        id=uuid4(),
+        deliverable_kind=DeliverableKind.PNR_RESULT,
+        deliverable_id=uuid4(),
+        stage=Stage.PNR,
+        project_id=project_id,
+        deliverable={},
+        submitter_user_id=SUBMITTER_ID,
+        receiver_user_id=RECEIVER_ID,
+        status=HandoffStatus.ACCEPTED,
+        note=None,
+        version=2,
+        created_at=now,
+        updated_at=now,
+        submitted_at=now,
+        decided_at=now,
+    )
+    fake_repository.handoffs[handoff.id] = handoff
+    fake_repository.events_by_handoff[handoff.id] = []
+    return handoff
+
+
+def signoff_approval_payload(
+    project_id: UUID, pnr_handoff_id: UUID
+) -> dict[str, str]:
+    return {
+        "project_id": str(project_id),
+        "pnr_handoff_id": str(pnr_handoff_id),
+        "checklist_id": str(uuid4()),
+        "approved_by_user_id": str(SUBMITTER_ID),
+        "approved_at": "2026-11-01T12:00:00Z",
+    }
 
 
 def _create_handoff_for_project(

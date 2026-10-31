@@ -150,3 +150,26 @@ class FlowStatusResponse(BaseModel):
     project_id: UUID
     version: int
     stages: list[FlowStageStatusResponse]
+
+
+class SignoffApprovalCreate(BaseModel):
+    """The tapeout approval envelope relayed from the signoff page."""
+
+    project_id: UUID
+    pnr_handoff_id: UUID
+    checklist_id: UUID
+    approved_by_user_id: UUID
+    approved_at: datetime
+
+
+class SignoffApprovalResponse(BaseModel):
+    """A recorded tapeout approval."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    project_id: UUID
+    pnr_handoff_id: UUID
+    checklist_id: UUID
+    approved_by_user_id: UUID
+    approved_at: datetime
+    recorded_at: datetime

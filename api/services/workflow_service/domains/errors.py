@@ -63,3 +63,19 @@ class HandoffGateBlocked(Exception):
     def __init__(self, problems: list[str]) -> None:
         super().__init__(", ".join(problems))
         self.problems = problems
+
+
+class InvalidSignoffApproval(Exception):
+    """Raised when a signoff approval envelope is structurally invalid."""
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__(", ".join(problems))
+        self.problems = problems
+
+
+class SignoffApprovalBlocked(Exception):
+    """Raised when a signoff approval cannot complete the flow yet."""
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__(", ".join(problems))
+        self.problems = problems

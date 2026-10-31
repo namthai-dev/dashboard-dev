@@ -9,7 +9,9 @@ from services.workflow_service.domains.errors import (
     InvalidFlow,
     InvalidHandoffGate,
     InvalidHandoffTransition,
+    InvalidSignoffApproval,
     SelfHandoff,
+    SignoffApprovalBlocked,
 )
 
 __all__ = [
@@ -23,5 +25,7 @@ __all__ = [
     "InvalidFlow",
     "InvalidHandoffGate",
     "InvalidHandoffTransition",
+    "InvalidSignoffApproval",
     "SelfHandoff",
+    "SignoffApprovalBlocked",
 ]
