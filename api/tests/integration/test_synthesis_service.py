@@ -79,7 +79,9 @@ async def test_synthesis_schema_has_no_cross_schema_foreign_keys() -> None:
             JOIN pg_namespace AS source_ns ON source_ns.oid = source_table.relnamespace
             JOIN pg_class AS target_table ON target_table.oid = foreign_key.confrelid
             JOIN pg_namespace AS target_ns ON target_ns.oid = target_table.relnamespace
-            WHERE foreign_key.contype = 'f' AND source_ns.nspname = 'synthesis'
+            WHERE foreign_key.contype = 'f'
+              AND source_ns.nspname = 'synthesis'
+              AND target_ns.nspname <> source_ns.nspname
             """
         )
         target_schemas = (await session.execute(query)).scalars().all()
