@@ -49,7 +49,14 @@ pytestmark = [
 DATABASE_URL = os.environ.get(
     "DATABASE_URL", "postgresql+asyncpg://asic:asic@localhost:5432/asic"
 )
-HDL_TABLES = {"workspaces", "files", "workspace_revisions", "jobs", "job_artifacts"}
+HDL_TABLES = {
+    "workspaces",
+    "files",
+    "workspace_revisions",
+    "jobs",
+    "job_artifacts",
+    "workspace_releases",
+}
 
 
 def alembic_config() -> Config:
@@ -113,11 +120,13 @@ def test_hdl_migration_upgrade_and_downgrade() -> None:
     command.upgrade(config, "head")
     try:
         assert asyncio.run(tables_in_schema("hdl")) == HDL_TABLES
-        assert asyncio.run(current_revision()) == "0001_create_hdl_schema"
+        assert asyncio.run(current_revision()) == "0002_create_workspace_releases"
     finally:
         command.downgrade(config, "base")
 
     assert asyncio.run(schema_exists("hdl")) is False
+    # Restore the schema for the other integration tests sharing this database.
+    command.upgrade(config, "head")
 
 
 @asynccontextmanager

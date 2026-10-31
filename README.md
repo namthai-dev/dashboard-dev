@@ -435,6 +435,49 @@ user ID is never joined across schemas: the owning service validates it through 
 API or lookups, and no foreign keys span schemas. Handoff notifications are deferred;
 teams poll the handoff endpoints until notifications are implemented.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`:
+
+| Job    | What it does                                                                                 |
+| ------ | -------------------------------------------------------------------------------------------- |
+| `lint` | `uv sync`, `ruff check`, `npm ci`, `npm run lint` (`tsc --noEmit`), and `npm run build`.      |
+| `test` | Starts PostgreSQL 17, Redis, and MinIO; applies every service migration; runs `pytest` with `RUN_INTEGRATION=1`. |
+| `eda`  | Manual dispatch only (`run_eda` input): installs Icarus, Yosys, and netlistsvg, then runs the real toolchain tests. |
+
+The `test` job applies the full migration chain to an empty PostgreSQL database before
+running the suites, so a migration that cannot follow its predecessor fails CI. The
+integration fixtures then provision an isolated `asic_test` database and migrate every
+service into it as well.
+
+Reproduce the suite locally against the Compose services:
+
+```bash
+make up
+export DATABASE_URL=postgresql+asyncpg://asic:asic@localhost:5432/asic
+for service in auth_service project_service rtl_service workflow_service \
+               hdl_service dv_service synthesis_service dft_service \
+               sta_service pnr_service signoff_service; do
+  make migrate-up SERVICE="$service"
+done
+
+cd api
+RUN_INTEGRATION=1 uv run pytest
+```
+
+`TEST_DATABASE_URL` overrides the integration database (default
+`postgresql+asyncpg://asic:asic@localhost:5432/asic_test`); MinIO is read from
+`MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET`, and
+`MINIO_SECURE`, and Redis from `REDIS_URL`.
+
+Run the EDA toolchain tests locally after installing `iverilog`, `yosys`, and
+`netlistsvg`:
+
+```bash
+cd api
+RUN_INTEGRATION=1 RUN_EDA=1 uv run pytest tests/integration/test_hdl_tools.py
+```
+
 ## Migrations
 
 Each service has its own Alembic configuration under `api/migrations/<service>/` and its
