@@ -1621,6 +1621,13 @@ html {
   color: var(--muted);
 }
 
+.meta-list__hash {
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  font-size: 0.72rem;
+  color: var(--muted);
+  word-break: break-all;
+}
+
 
 
 

@@ -25,6 +25,7 @@ def _to_domain(model: PnrRunModel) -> PnrRun:
         project_id=model.project_id,
         handoff_id=model.handoff_id,
         deliverable_id=model.deliverable_id,
+        inputs=model.inputs,
         status=RunStatus(model.status),
         metrics=model.metrics,
         error_message=model.error_message,
@@ -144,6 +145,24 @@ class SqlAlchemyPnrRunRepository:
                 bundle_size_bytes=bundle_size_bytes,
                 version=PnrRunModel.version + 1,
             )
+            .returning(PnrRunModel)
+            .execution_options(synchronize_session=False)
+        )
+        model = result.scalar_one_or_none()
+        if model is None:
+            await self._session.rollback()
+            return None
+        await self._session.commit()
+        return _to_domain(model)
+
+    async def record_inputs(self, run_id: UUID, inputs: dict) -> PnrRun | None:
+        result = await self._session.execute(
+            update(PnrRunModel)
+            .where(
+                PnrRunModel.id == run_id,
+                PnrRunModel.status == RunStatus.RUNNING.value,
+            )
+            .values(inputs=inputs, version=PnrRunModel.version + 1)
             .returning(PnrRunModel)
             .execution_options(synchronize_session=False)
         )

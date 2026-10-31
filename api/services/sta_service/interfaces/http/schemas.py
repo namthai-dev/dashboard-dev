@@ -17,8 +17,6 @@ class StaRunCreate(BaseModel):
     project_id: UUID
     handoff_id: UUID
     deliverable_id: UUID
-    netlist_artifact_id: UUID | None = None
-    constraints_artifact_id: UUID | None = None
     corner: Corner
 
 
@@ -31,8 +29,7 @@ class StaRunResponse(BaseModel):
     project_id: UUID
     handoff_id: UUID
     deliverable_id: UUID
-    netlist_artifact_id: UUID | None = None
-    constraints_artifact_id: UUID | None = None
+    inputs: dict | None = None
     corner: str
     status: RunStatus
     metrics: dict | None = Field(default=None)

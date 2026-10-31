@@ -34,8 +34,6 @@ def create_payload() -> dict:
         "project_id": str(uuid4()),
         "handoff_id": str(uuid4()),
         "deliverable_id": str(uuid4()),
-        "netlist_artifact_id": str(uuid4()),
-        "constraints_artifact_id": str(uuid4()),
         "corner": "tt_025C_1v80",
     }
 
@@ -52,7 +50,7 @@ def test_create_run_is_queued(client, repository) -> None:
     assert body["status"] == "QUEUED"
     assert body["version"] == 1
     assert body["corner"] == "tt_025C_1v80"
-    assert body["netlist_artifact_id"] == payload["netlist_artifact_id"]
+    assert body["inputs"] is None
     assert body["metrics"] is None
     assert repository.runs
 

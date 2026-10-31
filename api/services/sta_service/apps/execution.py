@@ -97,6 +97,32 @@ def _find_sdc(paths: list[str]) -> str | None:
     return next((path for path in sorted(paths) if path.endswith(".sdc")), None)
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def resolved_inputs(workdir: Path, netlist: str, sdc: str) -> dict:
+    """Describe the upstream netlist and constraints an STA run consumed.
+
+    Paths are relative to the verified deliverable bundle; the SHA-256 pins the
+    exact bytes the worker extracted, so publish can re-verify them.
+    """
+    return {
+        "netlist": {
+            "path": netlist,
+            "sha256": _sha256_file(workdir / netlist),
+        },
+        "constraints": {
+            "path": sdc,
+            "sha256": _sha256_file(workdir / sdc),
+        },
+    }
+
+
 async def _upload_artifact(
     repository: StaRunRepository,
     storage: StaStorage,
@@ -214,6 +240,10 @@ async def run_sta_job(
                 "Deliverable bundle contains no SDC constraints",
             )
             return
+
+        await repository.record_inputs(
+            run_id, resolved_inputs(workdir, netlist, sdc)
+        )
 
         if netlist != _NETLIST_VERILOG:
             converted = await tools.convert_netlist(workdir, netlist, limits)

@@ -44,6 +44,7 @@ class PnrRunModel(Base):
     project_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
     handoff_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
     deliverable_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
+    inputs: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     status: Mapped[str] = mapped_column(
         String(16), server_default=text("'QUEUED'")
     )

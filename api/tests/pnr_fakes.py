@@ -45,6 +45,7 @@ class FakePnrRunRepository:
             project_id=project_id or uuid4(),
             handoff_id=uuid4(),
             deliverable_id=uuid4(),
+            inputs=None,
             status=status,
             metrics=None,
             error_message=None,
@@ -73,6 +74,7 @@ class FakePnrRunRepository:
             project_id=project_id,
             handoff_id=handoff_id,
             deliverable_id=deliverable_id,
+            inputs=None,
             status=RunStatus.QUEUED,
             metrics=None,
             error_message=None,
@@ -126,6 +128,19 @@ class FakePnrRunRepository:
             bundle_key=bundle_key,
             bundle_sha256=bundle_sha256,
             bundle_size_bytes=bundle_size_bytes,
+            version=run.version + 1,
+            updated_at=self._now(),
+        )
+        self.runs[run_id] = updated
+        return updated
+
+    async def record_inputs(self, run_id: UUID, inputs: dict) -> PnrRun | None:
+        run = self.runs.get(run_id)
+        if run is None or run.status is not RunStatus.RUNNING:
+            return None
+        updated = replace(
+            run,
+            inputs=inputs,
             version=run.version + 1,
             updated_at=self._now(),
         )

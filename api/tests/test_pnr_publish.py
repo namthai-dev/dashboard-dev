@@ -22,13 +22,29 @@ from tests.conftest import auth_headers
 from tests.pnr_fakes import FakePnrRunRepository, FakePnrStorage
 
 BUNDLE_KEY = "deliverables/sta/bundle.zip"
+SDC = b"create_clock -name clk -period 10 [get_ports clk]\n"
 UPSTREAM = {
     "project.yaml": b"name: counter\ntop_module: counter\n",
     "src/rtl/counter.v": b"module counter; endmodule\n",
+    "src/constraints.sdc": SDC,
     "synthesis/netlist.json": b'{"modules": {}}',
     "deliverable.json": b"{}",
     "SHA256SUMS": b"",
 }
+
+
+def recorded_inputs() -> dict:
+    return {
+        "netlist": {
+            "path": "synthesis/netlist.json",
+            "sha256": hashlib.sha256(UPSTREAM["synthesis/netlist.json"]).hexdigest(),
+        },
+        "constraints": {
+            "path": "src/constraints.sdc",
+            "sha256": hashlib.sha256(SDC).hexdigest(),
+        },
+        "top_module": "counter",
+    }
 METRICS = {
     "die_area": 1234.5,
     "utilization": 32.5,
@@ -53,6 +69,7 @@ def seed_publishable(repository: FakePnrRunRepository, storage: FakePnrStorage):
     run = repository.seed_run(status=RunStatus.SUCCEEDED)
     run = replace(
         run,
+        inputs=recorded_inputs(),
         metrics=METRICS,
         bundle_key=BUNDLE_KEY,
         bundle_sha256=hashlib.sha256(data).hexdigest(),
@@ -122,6 +139,7 @@ def test_publish_records_pnr_result(client, repository, storage) -> None:
     assert envelope["produced_by_stage"] == "PNR"
     assert envelope["produced_by_service"] == "pnr_service"
     assert envelope["evidence"]["metrics"] == METRICS
+    assert envelope["evidence"]["inputs"] == recorded_inputs()
     assert len(envelope["evidence"]["artifacts"]) == 6
 
     stored = storage.objects[envelope["bundle"]["object_key"]]
@@ -207,3 +225,29 @@ def test_list_artifacts_returns_rows(client, repository, storage) -> None:
         "DRC",
         "SCRIPT",
     }
+
+
+def test_publish_rejects_a_top_module_that_does_not_match(
+    client, repository, storage
+) -> None:
+    run = seed_publishable(repository, storage)
+    inputs = recorded_inputs()
+    inputs["top_module"] = "other"
+    repository.runs[run.id] = replace(run, inputs=inputs)
+
+    body = publish(client, run.id, expected=409)
+
+    assert "top module" in body["detail"]
+
+
+def test_publish_rejects_a_tampered_input_hash(
+    client, repository, storage
+) -> None:
+    run = seed_publishable(repository, storage)
+    inputs = recorded_inputs()
+    inputs["constraints"] = {**inputs["constraints"], "sha256": "0" * 64}
+    repository.runs[run.id] = replace(run, inputs=inputs)
+
+    body = publish(client, run.id, expected=409)
+
+    assert "recorded SHA-256" in body["detail"]
