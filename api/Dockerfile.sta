@@ -40,10 +40,15 @@ RUN curl -fsSL -o /tmp/opensta.tar.gz \
     && mkdir -p /opt/opensta \
     && tar -xzf /tmp/opensta.tar.gz -C /opt/opensta --strip-components=1 \
     && rm /tmp/opensta.tar.gz \
+    # Ubuntu 24.04 ships SWIG 4.2. CMake 3.28's FindSWIG rejects it when
+    # OpenSTA asks for a minimum of 3.0, so drop the version constraint.
+    && sed -i 's/find_package(SWIG REQUIRED 3.0)/find_package(SWIG REQUIRED)/' \
+        /opt/opensta/CMakeLists.txt \
     && cmake -S /opt/opensta -B /opt/opensta/build \
         -DCMAKE_BUILD_TYPE=Release \
-    && cmake --build /opt/opensta/build -j"$(nproc)" \
-    && ln -s /opt/opensta/build/sta /usr/local/bin/sta
+    && cmake --build /opt/opensta/build -j"$(nproc)"
+
+RUN ln -s /opt/opensta/app/sta /usr/local/bin/sta
 
 RUN mkdir -p /opt/pdk/sky130 \
     && curl -fsSL -o /opt/pdk/sky130/sky130_fd_sc_hd__tt_025C_1v80.lib \
