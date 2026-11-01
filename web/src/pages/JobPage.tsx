@@ -57,6 +57,23 @@ export function JobPage() {
     return () => window.clearInterval(interval);
   }, [jobStatus, reload]);
 
+  useBreadcrumbs([
+    { label: "Projects", to: "/projects" },
+    ...(job
+      ? [
+          {
+            label: workspaceQuery.data?.name ?? "Workspace",
+            to: `/workspaces/${job.workspace_id}`,
+          },
+          {
+            label: `Revision #${job.revision_sequence}`,
+            to: `/workspaces/${job.workspace_id}/revisions/${job.revision_id}`,
+          },
+        ]
+      : []),
+    { label: job ? `${JOB_TYPE_LABELS[job.job_type]} job` : "Job" },
+  ]);
+
   if (jobQuery.loading && !job) {
     return <LoadingState label="Loading job…" />;
   }
@@ -82,16 +99,6 @@ export function JobPage() {
   if (!job) {
     return null;
   }
-
-  useBreadcrumbs([
-    { label: "Projects", to: "/projects" },
-    { label: workspaceQuery.data?.name ?? "Workspace", to: `/workspaces/${job.workspace_id}` },
-    {
-      label: `Revision #${job.revision_sequence}`,
-      to: `/workspaces/${job.workspace_id}/revisions/${job.revision_id}`,
-    },
-    { label: `${JOB_TYPE_LABELS[job.job_type]} job` },
-  ]);
 
   const active = isActive(job.status);
   const hasSchematic = job.artifacts.some(

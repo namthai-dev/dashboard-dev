@@ -53,6 +53,7 @@ migration-create:
 
 test:
 	cd api && uv run pytest
+	cd web && npm test
 
 lint:
 	cd api && uv run ruff check .
