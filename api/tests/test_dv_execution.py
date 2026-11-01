@@ -96,7 +96,7 @@ async def test_passing_testcase_succeeds_the_run(repository, storage) -> None:
         artifact.object_key in storage.objects for artifact in artifacts
     )
     assert runner.calls == [
-        ("counter_tb", ["rtl/counter.v", "tb/counter_tb.sv"])
+        ("counter_tb", ["src/rtl/counter.v", "src/tb/counter_tb.sv"])
     ]
 
 

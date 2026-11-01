@@ -123,7 +123,10 @@ def test_prepare_discovers_counter_testcase(
     assert [test["name"] for test in body["tests"]] == ["counter_tb"]
     assert body["tests"][0]["top_module"] == "counter_tb"
     assert body["tests"][0]["status"] == "PENDING"
-    assert body["compile_inputs"] == ["rtl/counter.v", "tb/counter_tb.sv"]
+    assert body["compile_inputs"] == [
+        "src/rtl/counter.v",
+        "src/tb/counter_tb.sv",
+    ]
     assert body["run"]["bundle_key"] == "deliverables/release/bundle.zip"
     assert body["run"]["bundle_sha256"] == hashlib.sha256(data).hexdigest()
     assert body["run"]["bundle_size_bytes"] == len(data)

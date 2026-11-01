@@ -103,27 +103,26 @@ def extract_bundle(data: bytes, workdir: Path, max_uncompressed_bytes: int) -> l
     return paths
 
 
-def _relative_paths(paths: list[str]) -> list[str]:
-    """Return paths relative to the bundle's source root."""
-    root = "src/" if any(path.startswith("src/") for path in paths) else ""
-    return [path[len(root) :] for path in paths if path.startswith(root)]
-
-
 def discover_tests(paths: list[str]) -> tuple[list[tuple[str, str]], list[str]]:
     """Return (name, top module) pairs and the compile inputs they need.
 
     The v1 convention treats every ``tb/**/*_tb.sv`` as a testcase named after
     its file stem, and every Verilog source under ``rtl/`` or ``tb/`` as a
-    compile input.
+    compile input. An HDL release bundle stores files under ``src/``, so the
+    convention is applied to the path relative to that root while the returned
+    compile inputs keep the bundle path the runner resolves from its workdir.
     """
     tests: set[tuple[str, str]] = set()
     compile_inputs: list[str] = []
-    for path in sorted(_relative_paths(paths)):
-        if not path.startswith(_SOURCE_DIRS) or not path.endswith((".v", ".sv")):
+    for path in sorted(paths):
+        relative = path.removeprefix("src/")
+        if not relative.startswith(_SOURCE_DIRS) or not relative.endswith(
+            (".v", ".sv")
+        ):
             continue
         compile_inputs.append(path)
-        if path.startswith("tb/") and path.endswith(_TEST_SUFFIX):
-            stem = Path(path).name[: -len(".sv")]
+        if relative.startswith("tb/") and relative.endswith(_TEST_SUFFIX):
+            stem = Path(relative).name[: -len(".sv")]
             tests.add((stem, stem))
     return sorted(tests), compile_inputs
 
