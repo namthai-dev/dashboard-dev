@@ -98,6 +98,7 @@ class WorkerSettings:
     functions: ClassVar[list[Function]] = [
         func(
             run_synthesis,
+            name="run_synthesis_job",
             timeout=SYNTHESIS_RUN_TIMEOUT_SECONDS * _JOB_TIMEOUT_MULTIPLE,
             max_tries=1,
         )

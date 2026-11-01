@@ -100,6 +100,7 @@ class WorkerSettings:
     functions: ClassVar[list[Function]] = [
         func(
             run_pnr,
+            name="run_pnr_job",
             timeout=PNR_RUN_TIMEOUT_SECONDS * _JOB_TIMEOUT_MULTIPLE,
             max_tries=1,
         )

@@ -98,6 +98,7 @@ class WorkerSettings:
     functions: ClassVar[list[Function]] = [
         func(
             run_dv,
+            name="run_dv_job",
             timeout=DV_RUN_TIMEOUT_SECONDS * _JOB_TIMEOUT_MULTIPLE,
             max_tries=1,
         )
