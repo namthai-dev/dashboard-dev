@@ -7,12 +7,25 @@
 # The ORFS image is published for linux/amd64 only and already contains the
 # OpenROAD and Yosys builds plus the Sky130 HD LEF, GDS, and Liberty files. The
 # image is large (several GB) and built only for the PnR worker.
+# Pin the uv helper to the image's platform so a cross-platform build (for
+# example on arm64) copies an amd64 uv that provisions an amd64 interpreter.
+FROM --platform=linux/amd64 ghcr.io/astral-sh/uv:latest AS uvbin
+
 FROM --platform=linux/amd64 openroad/orfs:26Q4-236-g7bf5a814e@sha256:40bd366f13b01cfbcf1963668a3005be9e7c95e3d4f27bca338c64e74d0eaa9c
 
 USER root
 ENV PDK_ROOT=/opt/pdk
 ENV ORFS_HOME=/OpenROAD-flow-scripts
 ENV PATH=/OpenROAD-flow-scripts/tools/install/OpenROAD/bin:/OpenROAD-flow-scripts/tools/install/yosys/bin:$PATH
+
+# The worker needs a Python 3.13 runtime on top of the EDA toolchain. uv
+# provisions a managed interpreter so the image does not depend on the
+# distro's system Python.
+COPY --from=uvbin /uv /uvx /bin/
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_INSTALL_DIR=/opt/uv/python
+RUN uv python install 3.13
 
 # Expose the base image's Sky130 files under the layout the worker and fixed
 # flow expect. Rebuilding open-pdks here would duplicate the same data.
@@ -28,6 +41,13 @@ RUN set -eu; \
         "$cells/gds/sky130_fd_sc_hd.gds"; \
     ln -s "$platform/lib/sky130_fd_sc_hd__tt_025C_1v80.lib" \
         "$cells/lib/sky130_fd_sc_hd__tt_025C_1v80.lib"
+
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
+COPY . .
+RUN uv sync --frozen --no-dev
+ENV PATH="/app/.venv/bin:$PATH"
 
 COPY scripts/pnr_flow.tcl /usr/local/share/pnr/flow.tcl
 COPY scripts/pnr_smoke_test.sh /usr/local/bin/pnr-smoke-test
