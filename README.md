@@ -59,7 +59,9 @@ used by the API or web builds.
   the OpenROAD flow-scripts mirror.
 
 The image also installs Yosys so the STA worker can convert the synthesis JSON
-netlist into a gate-level Verilog netlist for OpenSTA.
+netlist into a gate-level Verilog netlist for OpenSTA. It installs a managed
+Python 3.13 runtime and the service dependencies, so Compose can start the
+worker with `python -m services.sta_service.worker`.
 
 Rebuild and smoke-test the toolchain with:
 
@@ -97,6 +99,9 @@ web builds.
   pinned OpenROAD build has no GDS writer, so the flow merges the routed DEF
   with the standard-cell GDS using the base image's KLayout recipe
   (`generate_klayout_tech.py` and `def2stream.py`), as ORFS does.
+- It installs a managed Python 3.13 runtime and the service dependencies, so
+  Compose can start the worker with
+  `python -m services.pnr_service.worker`.
 
 ```bash
 make pnr-image   # docker build -t asic-pnr -f api/Dockerfile.pnr api

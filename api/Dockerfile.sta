@@ -19,6 +19,15 @@ ARG SKY130_LIB_SHA256=ec0e1067a35c8bf20b11e58d1e8ac53326067e4dac84a125cc1b917a35
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# The worker needs a Python 3.13 runtime on top of the EDA toolchain. uv
+# provisions a managed interpreter so the image does not depend on the
+# distro's older system Python.
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_INSTALL_DIR=/opt/uv/python
+RUN uv python install 3.13
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
@@ -54,6 +63,13 @@ RUN mkdir -p /opt/pdk/sky130 \
     && curl -fsSL -o /opt/pdk/sky130/sky130_fd_sc_hd__tt_025C_1v80.lib \
         "https://raw.githubusercontent.com/The-OpenROAD-Project/OpenROAD-flow-scripts/${SKY130_ORFS_COMMIT}/flow/platforms/sky130hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib" \
     && echo "${SKY130_LIB_SHA256}  /opt/pdk/sky130/sky130_fd_sc_hd__tt_025C_1v80.lib" | sha256sum -c -
+
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
+COPY . .
+RUN uv sync --frozen --no-dev
+ENV PATH="/app/.venv/bin:$PATH"
 
 COPY scripts/sta_smoke_test.sh /usr/local/bin/sta-smoke-test
 RUN chmod 0755 /usr/local/bin/sta-smoke-test
