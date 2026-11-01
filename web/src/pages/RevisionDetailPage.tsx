@@ -113,6 +113,22 @@ export function RevisionDetailPage() {
     }
   }
 
+  useBreadcrumbs([
+    { label: "Projects", to: "/projects" },
+    ...(data?.project
+      ? [{ label: data.project.name, to: `/projects/${data.project.id}` }]
+      : []),
+    ...(data
+      ? [
+          {
+            label: data.revision.module_name,
+            to: `/modules/${data.revision.module_id}`,
+          },
+          { label: data.revision.commit_id },
+        ]
+      : [{ label: "Revision" }]),
+  ]);
+
   if (loading && !data) {
     return <LoadingState label="Loading revision…" />;
   }
@@ -139,14 +155,8 @@ export function RevisionDetailPage() {
     return null;
   }
 
-  const { revision, project, artifacts, handoffs, users } = data;
+  const { revision, artifacts, handoffs, users } = data;
 
-  useBreadcrumbs([
-    { label: "Projects", to: "/projects" },
-    { label: project.name, to: `/projects/${project.id}` },
-    { label: revision.module_name, to: `/modules/${revision.module_id}` },
-    { label: revision.commit_id },
-  ]);
   const canSeal =
     revision.status === "OPEN" &&
     (user?.id === revision.created_by_user_id ||

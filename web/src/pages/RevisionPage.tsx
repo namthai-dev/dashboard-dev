@@ -57,6 +57,20 @@ export function RevisionPage() {
   const [creatingJob, setCreatingJob] = useState<JobType | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  useBreadcrumbs([
+    { label: "Projects", to: "/projects" },
+    ...(data
+      ? [
+          { label: data.project.name, to: `/projects/${data.project.id}` },
+          {
+            label: data.workspace.name,
+            to: `/workspaces/${data.workspace.id}`,
+          },
+          { label: `Revision #${data.revision.sequence}` },
+        ]
+      : [{ label: "Revision" }]),
+  ]);
+
   if (loading && !data) {
     return <LoadingState label="Loading revision…" />;
   }
@@ -83,14 +97,8 @@ export function RevisionPage() {
     return null;
   }
 
-  const { revision, jobs, workspace, project } = data;
+  const { revision, jobs, workspace } = data;
 
-  useBreadcrumbs([
-    { label: "Projects", to: "/projects" },
-    { label: project.name, to: `/projects/${project.id}` },
-    { label: workspace.name, to: `/workspaces/${workspace.id}` },
-    { label: `Revision #${revision.sequence}` },
-  ]);
   const creating = creatingJob !== null;
   const synthDisabled = revision.top_module === null;
 

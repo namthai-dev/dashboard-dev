@@ -448,7 +448,7 @@ teams poll the handoff endpoints until notifications are implemented.
 
 | Job    | What it does                                                                                 |
 | ------ | -------------------------------------------------------------------------------------------- |
-| `lint` | `uv sync`, `ruff check`, `npm ci`, `npm run lint` (`tsc --noEmit`), and `npm run build`.      |
+| `lint` | `uv sync`, `ruff check`, `npm ci`, `npm run lint` (`tsc --noEmit`), `npm test`, and `npm run build`. |
 | `test` | Starts PostgreSQL 17, Redis, and MinIO; applies every service migration; runs `pytest` with `RUN_INTEGRATION=1`. |
 | `eda`  | Manual dispatch only (`run_eda` input): installs Icarus, Yosys, and netlistsvg, then runs the real toolchain tests. |
 
