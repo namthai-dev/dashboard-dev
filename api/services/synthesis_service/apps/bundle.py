@@ -93,7 +93,11 @@ def extract_bundle(
 
 
 def discover_rtl_sources(paths: list[str]) -> list[str]:
-    """Return RTL Verilog sources relative to the bundle's source root."""
+    """Return RTL Verilog sources relative to the extraction root.
+
+    Tools run from the extraction root, so the returned paths keep the
+    bundle's ``src/`` prefix when the archive stores files under it.
+    """
     root = _SOURCE_PREFIX if any(path.startswith(_SOURCE_PREFIX) for path in paths) else ""
     sources = []
     for path in sorted(paths):
@@ -101,5 +105,5 @@ def discover_rtl_sources(paths: list[str]) -> list[str]:
             continue
         relative = path[len(root) :]
         if relative.startswith(_RTL_PREFIX) and relative.endswith(_SOURCE_SUFFIXES):
-            sources.append(relative)
+            sources.append(path)
     return sources
