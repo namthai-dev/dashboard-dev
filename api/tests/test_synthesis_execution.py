@@ -119,7 +119,8 @@ async def test_successful_synthesis_records_metrics_and_artifacts(
         "warnings": 1,
     }
     assert finished.error_message is None
-    assert tools.calls == [(["rtl/alu.v", "rtl/counter.v"], "counter")]
+    assert tools.calls == [(["src/rtl/alu.v", "src/rtl/counter.v"], "counter")]
+    assert tools.missing_sources == []
 
     artifacts = list(repository.artifacts.values())
     assert {artifact.kind for artifact in artifacts} == {

@@ -321,11 +321,15 @@ class FakeSynthesisTools:
         self.render_exit_code = render_exit_code
         self.calls: list[tuple[list[str], str]] = []
         self.render_calls: list[str] = []
+        self.missing_sources: list[str] = []
 
     async def synthesize(
         self, workdir, sources, top_module, limits
     ) -> ToolExecution:
         self.calls.append((sources, top_module))
+        self.missing_sources.extend(
+            source for source in sources if not (workdir / source).is_file()
+        )
         if self.netlist is not None and self.exit_code == 0:
             target = workdir / NETLIST_PATH
             target.parent.mkdir(parents=True, exist_ok=True)
